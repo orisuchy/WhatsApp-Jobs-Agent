@@ -36,6 +36,22 @@ const JOB_KEYWORDS = [
 ];
 
 
+// Digest messages ("today's jobs: ...") list many jobs, each in its own paragraph with a link. Scored as one
+// posting, only the best job counts and its reason can't be told apart, so they are split into one posting per job.
+// Blank lines may hold invisible direction marks (U+200E etc.), so those count as blank too.
+const BLANK_LINE = /\n[\s\u200e\u200f\u202a-\u202e\u2066-\u2069]*\n/;
+const URL_RE = /https?:\/\/\S+/g;
+const MIN_DIGEST_ITEMS = 3; // ponytail: a 2-job digest stays one posting; a single posting can have 2 "text + link" paragraphs (apply + join our group)
+
+function splitPostings(text) {
+  const items = (text || '').split(BLANK_LINE).map((p) => p.trim()).filter((p) => {
+    const words = p.replace(URL_RE, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    return (p.match(URL_RE) || []).length === 1 && words.length >= 40; // one job: some text and its one link
+  });
+  const urls = new Set(items.map((p) => p.match(URL_RE)[0]));
+  return items.length >= MIN_DIGEST_ITEMS && urls.size === items.length ? items : [text];
+}
+
 function isFromSourceGroup(messageFrom, sourceIds) {
   return sourceIds.includes(messageFrom);
 }
@@ -155,29 +171,35 @@ async function handleIncomingMessage(client, message) {
     log_info(`Ignoring message from ${message.from} (not in source group)`);
     return;
   }
-  if (!containsJobKeywords(message.body)) {
-    log_info(`Ignoring message with no job keywords: ${message.body}`);
-    return;
-  }
+  const postings = splitPostings(message.body).filter((text) => {
+    if (containsJobKeywords(text)) return true;
+    log_info(`Ignoring message with no job keywords: ${text}`);
+    return false;
+  });
+  if (!postings.length) return;
+  if (postings.length > 1) log_info(`Digest message split into ${postings.length} postings`);
 
+  let group = '';
   try {
-    let group = '';
-    try {
-      group = (await message.getChat?.())?.name || '';
-    } catch (err) {
-      log_error('Could not read group name: ' + err.message);
-    }
+    group = (await message.getChat?.())?.name || '';
+  } catch (err) {
+    log_error('Could not read group name: ' + err.message);
+  }
+  for (const text of postings) await analyzePosting(client, text, group);
+}
+
+async function analyzePosting(client, text, group) {
+  try {
     // One posting at a time so the timeout only measures its own analysis (Python serialises on the LLM anyway).
     const run = analyzeQueue.then(async () => {
-      const { data } = await axios.post(ANALYZE_URL, { text: message.body, group }, { timeout: ANALYZE_TIMEOUT_MS });
-      await processSingleResult(client, data, message);
+      const { data } = await axios.post(ANALYZE_URL, { text, group }, { timeout: ANALYZE_TIMEOUT_MS });
+      await processSingleResult(client, data, text);
     });
     analyzeQueue = run.catch(() => {});
     await run;
-
   } catch (err) {
     if (err.code === 'ECONNABORTED' || err.code === 'ETIMEDOUT') {
-      log_info(`Skipped posting - analysis timed out after ${ANALYZE_TIMEOUT_MS}ms: ${message.body.substring(0, 100)}`);
+      log_info(`Skipped posting - analysis timed out after ${ANALYZE_TIMEOUT_MS}ms: ${text.substring(0, 100)}`);
       return;
     }
     log_error('Failed to analyze/forward message: ' + err.message);
@@ -185,9 +207,9 @@ async function handleIncomingMessage(client, message) {
 }
 
 // Python decides match/dedup and formats the text; Node only delivers to WhatsApp.
-async function processSingleResult(client, result, message) {
+async function processSingleResult(client, result, text) {
   if (!result || !result.forward) {
-    log_info(`Message not sent - no match or duplicate. Text: ${message.body.substring(0, 100)}`);
+    log_info(`Message not sent - no match or duplicate. Text: ${text.substring(0, 100)}`);
     return;
   }
   const { outputs, targetGroupId } = await getConfig();
@@ -274,6 +296,7 @@ function start() {
 module.exports = {
   isFromSourceGroup,
   containsJobKeywords,
+  splitPostings,
   handleIncomingMessage,
   processSingleResult,
   getConfig,

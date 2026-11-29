@@ -315,3 +315,58 @@ test('a refresh_groups reply re-reads the chats and pushes the new group list', 
   await new Promise((r) => setTimeout(r, 20));
   assert.deepEqual(bodies.at(-1).groups, [{ name: 'New group', jid: 'g1@g.us' }]);
 });
+
+const DIGEST = `💼 *משרות הייטק מהקבוצות — 28.11* (3)
+
+🔹 *מתכנת מערכות בנקאיות - COBOL* — מרכז | Mid-level
+דרוש מתכנת COBOL למערכות בנקאיות באזור המרכז.
+✉️ https://jobs.example/1
+(קבוצות: משרות פיתוח · 27.11 15:32)
+‎
+🔹 *DSP Software Team Leader* — תל אביב · היברידי | Senior
+דרוש/ה ראש/ת צוות תוכנת DSP למשרה היברידית בתל אביב.
+✉️ https://jobs.example/2
+(קבוצות: משרות פיתוח · 27.11 14:33)
+
+🔹 *מוביל/ת שינוי מערכות AI ארגוניות* — תל אביב | Mid-level
+דרוש/ה מוביל/ת שינוי מערכות בינה מלאכותית ארגוניות לארגון ביטחוני.
+✉️ https://jobs.example/3
+(קבוצות: משרות פיתוח · 27.11 12:42)`;
+
+const SINGLE = `*מהנדס/ת אפיטקסיה ונתונים*
+Level: Junior
+
+פרטים מלאים והגשה בקישור:
+
+https://jobs.example/9
+
+🆕 חדש באפליקציות: משרות, התראות והתאמות בחינם:
+iOS:
+https://apps.example/ios
+Android:
+https://apps.example/android
+
+רוצים להתעדכן על מיטאפים ומה חדש בעולם ה-AI? הצטרפו לקבוצות
+https://jobs.example/meetups`;
+
+test('splitPostings splits a digest into one posting per job, and leaves a single posting whole', () => {
+  const { splitPostings } = require('./whatsapp-agent');
+  const parts = splitPostings(DIGEST);
+  assert.equal(parts.length, 3);
+  assert.ok(parts[0].includes('COBOL') && parts[0].includes('jobs.example/1') && !parts[0].includes('DSP'));
+  assert.ok(parts[2].includes('AI ארגוניות') && !parts[2].includes('משרות הייטק מהקבוצות'));
+  assert.deepEqual(splitPostings(SINGLE), [SINGLE]);
+  assert.deepEqual(splitPostings('דרוש מפתח'), ['דרוש מפתח']);
+});
+
+test('a digest is analyzed and forwarded job by job', async (t) => {
+  const postMock = t.mock.method(axios, 'post', async (url, body) => ({
+    data: { forward: body.text.includes('jobs.example/3'), whatsapp_text: `msg ${body.text}` },
+  }));
+  const sent = [];
+  const fakeClient = { sendMessage: async (to, text) => sent.push({ to, text }) };
+  await handleIncomingMessage(fakeClient, { from: firstSourceGroupId, body: DIGEST });
+  assert.equal(postMock.mock.callCount(), 3);
+  assert.equal(sent.length, 1);
+  assert.ok(sent[0].text.includes('AI ארגוניות') && !sent[0].text.includes('COBOL'));
+});

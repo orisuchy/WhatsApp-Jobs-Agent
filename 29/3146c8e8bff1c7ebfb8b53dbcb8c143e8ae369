@@ -1,0 +1,31 @@
+.github/workflows/ci.yml
+  s_b951963d86bf51::t_9ed060d6fc078b 25-33
+.gitignore
+  s_b951963d86bf51::t_9ed060d6fc078b 21-24
+desktop/main.js
+  s_b951963d86bf51::t_9ed060d6fc078b 1-101
+desktop/lib.js
+  s_b951963d86bf51::t_9ed060d6fc078b 1-48
+desktop/lib.test.js
+  s_b951963d86bf51::t_9ed060d6fc078b 1-57
+desktop/package.json
+  s_b951963d86bf51::t_9ed060d6fc078b 1-14
+desktop/package-lock.json
+  s_b951963d86bf51::t_8e609eea16b791 1-5308
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "293146c8e8bff1c7ebfb8b53dbcb8c143e8ae369",
+  "prompts": {},
+  "sessions": {
+    "s_b951963d86bf51": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e4cefdb-3b25-4c84-adc3-853d7a9a6191",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Ori Suchy <orisuchy@gmail.com>"
+    }
+  }
+}

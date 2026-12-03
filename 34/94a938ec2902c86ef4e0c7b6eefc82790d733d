@@ -1,0 +1,19 @@
+docs/superpowers/plans/2026-12-03-desktop-app.md
+  s_f0b3d055912f99::t_f6185280669f8d 1-89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3494a938ec2902c86ef4e0c7b6eefc82790d733d",
+  "prompts": {},
+  "sessions": {
+    "s_f0b3d055912f99": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0ae6c7fd-7e45-4536-ba8e-74fd39250ca1",
+        "model": "unknown"
+      },
+      "human_author": "Ori Suchy <orisuchy@gmail.com>"
+    }
+  }
+}

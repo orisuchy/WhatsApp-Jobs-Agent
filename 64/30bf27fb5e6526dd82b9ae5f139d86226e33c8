@@ -1,0 +1,36 @@
+python_service/tests/test_model_chooser.py
+  s_20387112d9175d::t_99f5133e410712 142-155,159-190,192-224,226
+  s_20387112d9175d::t_99bb283d04ca90 156-158,225
+  s_20387112d9175d::t_9503f74313556c 191
+README.md
+  s_20387112d9175d::t_6cda1f55fd9896 264-272
+python_service/model_chooser.py
+  s_20387112d9175d::t_498e1d4293ed43 5,13-15,97-134,136-149,151-157
+  s_20387112d9175d::t_a57c50a95c6f2d 135,150
+python_service/static/index.html
+  s_20387112d9175d::t_9503f74313556c 577-578,583,585,590,592,610-623
+  s_20387112d9175d::t_e2ea9590df0105 624-625
+python_service/main.py
+  s_20387112d9175d::t_498e1d4293ed43 591,596-598
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6430bf27fb5e6526dd82b9ae5f139d86226e33c8",
+  "prompts": {},
+  "humans": {
+    "h_0890608decf2a3": {
+      "author": "Ori Suchy <orisuchy@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_20387112d9175d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "59f4e177-5633-4626-ae6d-8d70e97bc490",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Ori Suchy <orisuchy@gmail.com>"
+    }
+  }
+}

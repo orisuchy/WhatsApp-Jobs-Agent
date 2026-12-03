@@ -568,12 +568,14 @@ function renderCtx() {
 // --- Model chooser: local picks for this computer (read-only; loads only on click) ---
 const chooserPrefs = () => { try { return { mode: 'auto', type: 'mac', ram: '', gpu: '', ...JSON.parse(localStorage.getItem('chooser') || '{}') }; } catch { return { mode: 'auto', type: 'mac', ram: '', gpu: '' }; } };
 const saveChooserPrefs = (p) => { try { localStorage.setItem('chooser', JSON.stringify(p)); } catch { /* private mode: just don't remember */ } };
+// A message the user must notice: the same coloured box as the context check (warn = do something, bad = failed, ok = tip).
+const notice = (text, kind = 'warn') => h('p', { className: 'ctx ' + kind, role: kind === 'bad' ? 'alert' : 'status', textContent: text, dir: 'auto' });
 async function openChooser(next) {
   const box = $('chooser'), prefs = { ...chooserPrefs(), ...next };
   saveChooserPrefs(prefs);
   const manual = prefs.mode === 'manual';
   const wrap = (...kids) => box.replaceChildren(h('div', { className: 'ctx', role: 'status' }, controls(), ...kids));
-  const say = (text) => wrap(h('p', { textContent: text }));
+  const say = (text, kind) => wrap(kind === 'plain' ? h('p', { className: 'muted', textContent: text }) : notice(text, kind));
   const field = (id, label, v) => h('label', {}, label + ' ', h('input', { id, type: 'number', min: '1', step: 'any', value: v, style: 'width:6rem' }));
   const paid = cur('LLM_PROVIDER') !== 'ollama';
   const controls = () => paid ? null : h('div', {},
@@ -590,8 +592,8 @@ async function openChooser(next) {
     if (!(ram > 0) || (pc && !(gpu > 0))) return say(pc ? 'Type how much RAM and how much graphics card memory your computer has (in GB), then click Get picks.' : 'Type how much memory your computer has (in GB), then click Get picks.');
     url += `?ram_gb=${ram}` + (prefs.type === 'mac' ? `&gpu_gb=${ram}&unified=true` : pc ? `&gpu_gb=${gpu}` : '');
   }
-  say(paid ? 'Reading the price list…' : 'Checking your computer…');
-  let r; try { r = await api(url); } catch (e) { return say(e.status === 400 ? e.message : 'Could not get recommendations. Is Job Agent up to date?'); }
+  say(paid ? 'Reading the price list…' : 'Checking your computer…', 'plain');
+  let r; try { r = await api(url); } catch (e) { return say(e.status === 400 ? e.message : 'Could not get recommendations. Is Job Agent up to date?', 'bad'); }
   if (r.mode === 'paid') return paidPanel(r, wrap);
   const hw = r.hardware;
   const head = [hw && `${manual ? 'Using' : 'Your computer:'} ${hw.name || 'unknown chip'}, ${hw.memory_gb} GB ${hw.unified ? 'shared' : 'graphics'} memory`, `about ${num(r.tokens_needed)} tokens needed per posting`].filter(Boolean).join(' · ');
@@ -606,7 +608,7 @@ async function openChooser(next) {
     h('button', { type: 'button', textContent: 'Use this model', onclick: () => { const i = $('f-LLM_MODEL'); i.value = p.tag; set('LLM_MODEL', p.tag); } })));
   wrap(h('b', { textContent: 'Recommended models' }), h('small', { textContent: head }),
     manual && cards.length > 0 && h('small', { textContent: 'Speed figures are rougher here than in Auto, because your computer\'s chip is not known.' }),
-    r.hint && h('p', { textContent: r.hint }),
+    r.hint && notice(r.hint),
     !manual && !hw && h('p', {}, h('button', { type: 'button', textContent: 'Enter my computer\'s memory instead', onclick: () => openChooser({ mode: 'manual' }) })),
     cards.length > 0 && h('div', { className: 'picks' }, ...cards));
 }
@@ -621,9 +623,9 @@ function paidPanel(r, wrap) {
   const e = r.elsewhere;
   wrap(h('b', { textContent: 'Recommended models' }),
     h('small', { textContent: `Costs assume about ${num(r.tokens_needed)} tokens per posting, of which ${num(r.reply_tokens)} are the model's reply.` }),
-    r.hint && h('p', { textContent: r.hint }),
+    r.hint && notice(r.hint),
     cards.length > 0 && h('div', { className: 'picks' }, ...cards),
-    e && h('p', { textContent: `Cheaper elsewhere: ${e.model} scores ${e.quality} and costs about ${money(e.cost_per_1000)} per 1,000 postings, but your provider does not offer it.` }),
+    e && notice(`Cheaper elsewhere: ${e.model} scores ${e.quality} and costs about ${money(e.cost_per_1000)} per 1,000 postings, but your provider does not offer it.`, 'ok'),
     h('small', { textContent: 'Prices and context sizes come from OpenRouter\'s public list; quality scores from Artificial Analysis. Nothing about you is sent, and no model is called.' }));
 }
 

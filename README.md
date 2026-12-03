@@ -239,13 +239,19 @@ seconds. On other computers it works, but each posting can take a minute or more
 
 If your computer gets slow or a model keeps timing out, switch to the smaller model or a paid service.
 
+Not sure? Let Job Agent recommend one: see [Choosing a model](#choosing-a-model) below.
+
 ### Choosing a model
 
 With **Provider** set to *Ollama*, click **Help me choose a model** next to the Model field. Job Agent
-looks at your computer and suggests three models: *Best quality*, *Balanced* and *Fastest*. Each shows
+looks at your computer and recommends up to three models, labelled *Best quality*, *Balanced* and *Fastest*. Each shows
 how much memory it needs, about how fast it runs and how long one posting should take (these are
 estimates). A warning appears if a model is likely too slow. Click **Use this model**, then save.
 If the model is not installed yet, the card shows the `ollama pull` command to copy.
+
+When one model wins two labels, it is shown once with both (for example *Balanced · Fastest*), and an
+*Also good* model fills the free place. Anything you need to do, such as starting llmfit or saving
+your settings first, appears in a coloured box in the panel.
 
 To look at your computer, Job Agent needs a small free tool called llmfit running on your Mac.
 Install it once and leave it running while you choose:
@@ -257,12 +263,12 @@ llmfit serve
 
 If llmfit runs somewhere else, set `LLMFIT_URL` in your `.env` file (default `http://host.docker.internal:8787`).
 
-No llmfit? Switch **Your computer** to *Manual*, choose the computer type (Apple Silicon Mac, PC with a graphics card, or no graphics card), type its memory in GB, and click **Get picks**; nothing needs installing.
+No llmfit? Switch **Your computer** to *Manual*, choose the computer type (Apple Silicon Mac, PC with a graphics card, or no graphics card), type its memory in GB, and click **Get picks**; nothing needs installing. Speed figures are rougher in Manual, because Job Agent does not know your computer's chip.
 
-Save any change to Provider or Server address first; the suggestions use the saved settings.
+Save any change to Provider or Server address first; the recommendations use the saved settings.
 
-**Paid service:** with **Provider** set to *OpenAI-compatible API*, the same button shows three picks from the
-models your provider offers: *Best value*, *Cheapest good enough* and *Best quality*. Each shows about what
+**Paid service:** with **Provider** set to *OpenAI-compatible API*, the same button shows up to three picks from the
+models your provider offers: *Best value*, *Cheapest good enough* and *Best quality* (one model can carry two of these labels). Each shows about what
 1,000 postings would cost (an estimate from the tokens one posting needs, shown on the panel), a quality
 score and the context size. If another provider is much cheaper for similar quality, one extra line says so.
 Prices and context sizes come from [OpenRouter's public model list](https://openrouter.ai/models) and quality

@@ -587,9 +587,9 @@ def api_context() -> dict:
 
 
 @app.get("/api/model-chooser")
-def api_model_chooser(ram_gb: float | None = None, gpu_gb: float | None = None) -> dict:
+def api_model_chooser(ram_gb: float | None = None, gpu_gb: float | None = None, unified: bool = False) -> dict:
     """Local or paid model picks for the saved settings. Read-only: no llm_lock, no LLM call.
-    With ram_gb (and optionally gpu_gb) the hardware is the user's numbers instead of the host llmfit server."""
+    With ram_gb (gpu_gb for a graphics card; unified for a Mac, where gpu_gb equals ram_gb) the hardware is the user's numbers instead of the host llmfit server."""
     if ram_gb is not None and not model_chooser.valid_manual(ram_gb, gpu_gb):
         raise HTTPException(400, f"Enter memory as a positive number of GB (up to {model_chooser.MAX_GB}).")
     report = context_report()
@@ -599,7 +599,7 @@ def api_model_chooser(ram_gb: float | None = None, gpu_gb: float | None = None) 
     installed, _ = list_models()
     ctx, timeout = int(os.environ.get("LLM_NUM_CTX") or 16384), float(os.environ.get("LLM_TIMEOUT_S") or DEFAULT_TIMEOUT_S)
     if ram_gb is not None:
-        return model_chooser.manual_picks(ram_gb, gpu_gb, ctx, report["needed"], REPLY_TOKENS, timeout, installed)
+        return model_chooser.manual_picks(ram_gb, gpu_gb, unified, ctx, report["needed"], REPLY_TOKENS, timeout, installed)
     return model_chooser.local_picks(ctx, report["needed"], REPLY_TOKENS, timeout, installed)
 
 

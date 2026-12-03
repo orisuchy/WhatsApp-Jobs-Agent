@@ -240,3 +240,42 @@ def test_cheapest_label_is_never_dearer_than_best_value(paid):
     cat = [orm("a/sonnet", 60, "0.000003", "0.000015"), orm("a/haiku", 50, "0.0000002", "0.000001"), orm("a/old", 31, "0.000001", "0.000004"), orm("a/old2", 32, "0.000002", "0.000008")]
     r = paid(cat, ["sonnet", "haiku", "old", "old2"])
     assert [(p["model"], p["labels"]) for p in r["picks"]] == [("haiku", ["Best value", "Cheapest good enough"]), ("sonnet", ["Best quality"]), ("old", ["Also good"])]
+
+
+# --- provider ids spelled differently from OpenRouter's ---
+def test_provider_spellings_match_and_keep_the_providers_own_id(paid):
+    cat = [orm("anthropic/claude-haiku-5.5", 50, "0.0000002", "0.000001", canonical_slug="anthropic/claude-haiku-5.5-20261007"),
+           orm("openai/gpt-4o", 60, "0.000003", "0.000012"),
+           orm("google/gemini-x", 40, "0.000001", "0.000004")]
+    r = paid(cat, ["claude-haiku-5-5", "models/gemini-x", "gpt-4o-2024-07-18"])
+    assert {p["model"] for p in r["picks"]} == {"claude-haiku-5-5", "models/gemini-x", "gpt-4o-2024-07-18"}
+    assert {p["model"] for p in paid(cat, ["claude-haiku-5-5-20261007"])["picks"]} == {"claude-haiku-5-5-20261007"}
+
+
+def test_near_miss_does_not_match(paid):
+    cat = [orm("a/gpt-x", 60)]
+    assert paid(cat, ["gpt-x-mini"])["picks"] == []
+
+
+def test_exact_beats_normalised_and_shortest_alias_wins(paid):
+    cat = [orm("a/m-1", 60, "0.000001", "0.000001"), orm("b/m.1", 40, "0.000002", "0.000002")]
+    assert [p["model"] for p in paid(cat, ["m-1"])["picks"]] == ["m-1"]  # exact "m-1" is a/m-1; b/m.1 only matches by normalising
+    cat = [orm("a/m-1", 60)]
+    assert [p["model"] for p in paid(cat, ["m-1-20261007", "m-1"])["picks"]] == ["m-1"]
+
+
+def test_elsewhere_ignores_provider_models_under_other_spelling(paid):
+    cat = [orm("a/mine-1.5", 60, "0.000004", "0.000016"), orm("z/mine-1.5-20261007", 70, "0.00000001", "0.00000001")]
+    assert paid(cat, ["mine-1-5"])["elsewhere"] is None
+
+
+# --- Manual: the computer type decides the flags ---
+@pytest.mark.parametrize("q, seen, unified", [
+    ("?ram_gb=36&gpu_gb=36&unified=true", (36.0, 36.0, 16384), True),
+    ("?ram_gb=16&gpu_gb=8", (16.0, 8.0, 16384), False),
+    ("?ram_gb=16", (16.0, None, 16384), True),
+])
+def test_computer_type_sends_the_right_numbers(manual, monkeypatch, q, seen, unified):
+    monkeypatch.delenv("LLM_NUM_CTX", raising=False)
+    r = manual(q).json()
+    assert manual.seen == [seen] and r["hardware"]["unified"] is unified

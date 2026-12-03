@@ -1,6 +1,7 @@
 """Model chooser: recommend local Ollama models for this computer, using the host's llmfit server."""
 import json
 import os
+import re
 import subprocess
 import time
 from typing import Callable
@@ -62,13 +63,13 @@ def valid_manual(ram_gb: float, gpu_gb: float | None) -> bool:
     return 0 < ram_gb <= MAX_GB and (gpu_gb is None or 0 < gpu_gb <= MAX_GB)
 
 
-def manual_picks(ram_gb: float, gpu_gb: float | None, num_ctx: int, needed: int, reply: int, timeout_s: float, installed: list[str]) -> dict:
+def manual_picks(ram_gb: float, gpu_gb: float | None, unified: bool, num_ctx: int, needed: int, reply: int, timeout_s: float, installed: list[str]) -> dict:
     try:
         data = _llmfit_binary(ram_gb, gpu_gb, num_ctx)
         rows = data["models"]
     except (OSError, subprocess.SubprocessError, ValueError, KeyError):
         return {"mode": "local", "tokens_needed": needed, "hardware": None, "picks": [], "hint": MANUAL_HINT}
-    hardware = {"name": "Numbers you entered", "memory_gb": gpu_gb or ram_gb, "unified": not gpu_gb}
+    hardware = {"name": "Numbers you entered", "memory_gb": gpu_gb or ram_gb, "unified": unified or not gpu_gb}
     return _picks(hardware, rows, needed, reply, timeout_s, installed)
 
 
@@ -112,6 +113,11 @@ def _price_list() -> list[dict]:
         _price_cache.update(at=time.time(), models=r.json()["data"])
     return _price_cache["models"]
 
+def _norm(model_id: str) -> str:
+    """Spelling-proof form of a model id: no vendor/'models/' prefix, no date stamp, '.' and '-' alike, lower case."""
+    tail = model_id.lower().rsplit("/", 1)[-1].replace(".", "-")
+    return re.sub(r"-(\d{8}|\d{4}-\d{2}-\d{2}|\d{4})$", "", tail)
+
 def _standard(model_id: str) -> bool:
     """Ordinary synchronous chat model: no ':batch'-style variant (':free' is the one variant kept)."""
     return ":" not in model_id or model_id.endswith(":free")
@@ -126,7 +132,7 @@ def _priced(m: dict, needed: int, reply: int) -> dict | None:
         return None
     if pp < 0 or cp < 0 or not isinstance(index, (int, float)) or not _standard(m["id"]):  # negative price = router
         return None
-    return {"id": m["id"], "index": index, "context": ctx, "cost": 1000 * ((needed - reply) * pp + reply * cp)}
+    return {"id": m["id"], "slug": m.get("canonical_slug") or m["id"], "index": index, "context": ctx, "cost": 1000 * ((needed - reply) * pp + reply * cp)}
 
 def paid_picks(provider_models: list[str], list_error: str | None, openrouter: bool, needed: int, reply: int) -> dict:
     out = {"mode": "paid", "tokens_needed": needed, "reply_tokens": reply, "picks": [], "elsewhere": None, "hint": None}
@@ -136,9 +142,23 @@ def paid_picks(provider_models: list[str], list_error: str | None, openrouter: b
         catalog = [m for m in _price_list() if isinstance(m, dict) and m.get("id")]
     except (requests.RequestException, ValueError, KeyError, TypeError):
         return {**out, "hint": "Could not download the price list from OpenRouter. Check your internet connection and try again."}
-    by_id = {m["id"]: m for m in catalog}
-    by_name = {m["id"].split("/", 1)[-1]: m for m in reversed(catalog)}
-    offered = {m["id"]: name for name in provider_models if _standard(name) and (m := by_id.get(name) if openrouter else by_name.get(name))}
+    offered: dict[str, str] = {}  # OpenRouter entry id -> the provider's own id (the shortest one if several spell the same model)
+    def offer(entry: dict, name: str):
+        if entry["id"] not in offered or len(name) < len(offered[entry["id"]]):
+            offered[entry["id"]] = name
+    if openrouter:
+        by_id = {k.lower(): m for m in reversed(catalog) for k in (m["id"], m.get("canonical_slug") or "")}
+        for name in filter(_standard, provider_models):
+            if m := by_id.get(name.lower()):
+                offer(m, name)
+    else:
+        exact, loose = {}, {}
+        for m in reversed(catalog):  # reversed: the first catalog entry wins a tie
+            for k in (m["id"], m.get("canonical_slug") or ""):
+                exact[k.lower().split("/", 1)[-1]] = loose[_norm(k)] = m
+        for name in filter(_standard, provider_models):
+            if m := exact.get(name.lower()) or loose.get(_norm(name)):
+                offer(m, name)
     priced = [p for m in catalog if (p := _priced(m, needed, reply)) and p["context"] >= needed]
     mine = [p for p in priced if p["id"] in offered]
     if not mine:
@@ -151,8 +171,8 @@ def paid_picks(provider_models: list[str], list_error: str | None, openrouter: b
     out["picks"] = [{"labels": labels, "model": offered[p["id"]], "cost_per_1000": round(p["cost"], 4), "quality": p["index"], "context": p["context"]} for labels, p in picks]
     top = next((p for p in out["picks"] if "Best value" in p["labels"]), None)
     if top:
-        mine_names = {n.split("/", 1)[-1] for n in provider_models}  # same model under another vendor's id is still offered
-        rivals = [p for p in priced if p["id"] not in offered and (openrouter or p["id"].split("/", 1)[-1] not in mine_names)
+        mine_names = {_norm(n) for n in provider_models}  # same model under another vendor's id or spelling is still offered
+        rivals = [p for p in priced if p["id"] not in offered and (openrouter or not {_norm(p["id"]), _norm(p["slug"])} & mine_names)
                   and p["index"] >= top["quality"] and p["cost"] <= top["cost_per_1000"] / 2]
         if rivals:
             c = min(rivals, key=lambda p: (p["cost"], -p["index"]))

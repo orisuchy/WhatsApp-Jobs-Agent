@@ -566,7 +566,7 @@ function renderCtx() {
 }
 
 // --- Model chooser: local picks for this computer (read-only; loads only on click) ---
-const chooserPrefs = () => { try { return { mode: 'auto', ram: '', gpu: '', ...JSON.parse(localStorage.getItem('chooser') || '{}') }; } catch { return { mode: 'auto', ram: '', gpu: '' }; } };
+const chooserPrefs = () => { try { return { mode: 'auto', type: 'mac', ram: '', gpu: '', ...JSON.parse(localStorage.getItem('chooser') || '{}') }; } catch { return { mode: 'auto', type: 'mac', ram: '', gpu: '' }; } };
 const saveChooserPrefs = (p) => { try { localStorage.setItem('chooser', JSON.stringify(p)); } catch { /* private mode: just don't remember */ } };
 async function openChooser(next) {
   const box = $('chooser'), prefs = { ...chooserPrefs(), ...next };
@@ -579,14 +579,16 @@ async function openChooser(next) {
   const controls = () => paid ? null : h('div', {},
     h('b', { textContent: 'Your computer: ' }),
     ...[['auto', 'Auto'], ['manual', 'Manual']].map(([m, t]) => h('label', {}, h('input', { type: 'radio', name: 'hwmode', checked: prefs.mode === m, onchange: () => openChooser({ mode: m }) }), ' ' + t + ' ')),
-    manual && h('div', {}, field('hw-ram', 'RAM (GB)', prefs.ram), ' ', field('hw-gpu', 'GPU memory (GB, optional)', prefs.gpu), ' ',
-      h('button', { type: 'button', textContent: 'Get picks', onclick: () => openChooser({ ram: $('hw-ram').value.trim(), gpu: $('hw-gpu').value.trim() }) })));
+    manual && h('div', {},
+      ...[['mac', 'Apple Silicon Mac'], ['pc', 'PC with a graphics card'], ['cpu', 'No graphics card']].map(([m, t]) => h('label', {}, h('input', { type: 'radio', name: 'hwtype', checked: prefs.type === m, onchange: () => openChooser({ type: m, ram: $('hw-ram')?.value.trim() ?? prefs.ram, gpu: $('hw-gpu')?.value.trim() ?? prefs.gpu }) }), ' ' + t + ' ')),
+      h('div', {}, field('hw-ram', prefs.type === 'mac' ? 'Memory (GB)' : 'RAM (GB)', prefs.ram), ' ', prefs.type === 'pc' && field('hw-gpu', 'Graphics card memory (GB)', prefs.gpu), ' ',
+        h('button', { type: 'button', textContent: 'Get picks', onclick: () => openChooser({ ram: $('hw-ram').value.trim(), gpu: $('hw-gpu')?.value.trim() ?? prefs.gpu }) }))));
   if (['LLM_PROVIDER', 'LLM_BASE_URL', 'LLM_API_KEY'].some((k) => k in draft)) return say('Save your Provider, Server address and API key changes first, then click Help me choose again.');
   let url = '/api/model-chooser';
   if (manual && !paid) {
-    const ram = Number(prefs.ram), gpu = prefs.gpu === '' ? null : Number(prefs.gpu);
-    if (!(ram > 0) || (gpu !== null && !(gpu > 0))) return say('Type how much RAM your computer has (in GB), and the graphics memory if it has its own, then click Get picks.');
-    url += `?ram_gb=${ram}` + (gpu ? `&gpu_gb=${gpu}` : '');
+    const ram = Number(prefs.ram), pc = prefs.type === 'pc', gpu = Number(prefs.gpu);
+    if (!(ram > 0) || (pc && !(gpu > 0))) return say(pc ? 'Type how much RAM and how much graphics card memory your computer has (in GB), then click Get picks.' : 'Type how much memory your computer has (in GB), then click Get picks.');
+    url += `?ram_gb=${ram}` + (prefs.type === 'mac' ? `&gpu_gb=${ram}&unified=true` : pc ? `&gpu_gb=${gpu}` : '');
   }
   say(paid ? 'Reading the price list…' : 'Checking your computer…');
   let r; try { r = await api(url); } catch (e) { return say(e.status === 400 ? e.message : 'Could not get recommendations. Is Job Agent up to date?'); }
@@ -603,6 +605,7 @@ async function openChooser(next) {
       h('button', { type: 'button', textContent: 'Copy', onclick: (e) => { navigator.clipboard?.writeText('ollama pull ' + p.tag); e.target.textContent = 'Copied'; } })),
     h('button', { type: 'button', textContent: 'Use this model', onclick: () => { const i = $('f-LLM_MODEL'); i.value = p.tag; set('LLM_MODEL', p.tag); } })));
   wrap(h('b', { textContent: 'Recommended models' }), h('small', { textContent: head }),
+    manual && cards.length > 0 && h('small', { textContent: 'Speed figures are rougher here than in Auto, because your computer\'s chip is not known.' }),
     r.hint && h('p', { textContent: r.hint }),
     !manual && !hw && h('p', {}, h('button', { type: 'button', textContent: 'Enter my computer\'s memory instead', onclick: () => openChooser({ mode: 'manual' }) })),
     cards.length > 0 && h('div', { className: 'picks' }, ...cards));

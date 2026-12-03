@@ -86,3 +86,8 @@ def test_unreachable_gives_hint_and_no_picks(monkeypatch):
     with TestClient(main.app) as c:
         r = c.get("/api/model-chooser").json()
     assert r["picks"] == [] and "brew install llmfit" in r["hint"] and "llmfit serve" in r["hint"]
+
+
+def test_rows_with_missing_numbers_are_skipped(chooser):
+    r = chooser([row("nulltps:1", tps=None), {"ollama_name": "bare:1", "fit_level": "good"}, row("ok:1")])
+    assert [p["tag"] for p in r["picks"]] == ["ok:1"]

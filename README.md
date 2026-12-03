@@ -255,6 +255,8 @@ brew install llmfit
 llmfit serve
 ```
 
+If llmfit runs somewhere else, set `LLMFIT_URL` in your `.env` file (default `http://host.docker.internal:8787`).
+
 Save any change to Provider or Server address first; the suggestions use the saved settings.
 
 **To use a paid service:** create an API key on the provider's website, then in

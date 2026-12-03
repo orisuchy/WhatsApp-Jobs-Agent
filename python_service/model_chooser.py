@@ -1,5 +1,6 @@
 """Model chooser: recommend local Ollama models for this computer, using the host's llmfit server."""
 import os
+from typing import Callable
 
 import requests
 
@@ -20,7 +21,7 @@ def _is_installed(tag: str, installed: list[str]) -> bool:
     return tag in installed or (":" not in tag and f"{tag}:latest" in installed)
 
 
-def _pick_distinct(candidates: list[dict], rules: list[tuple[str, callable]]) -> list[tuple[str, dict]]:
+def _pick_distinct(candidates: list[dict], rules: list[tuple[str, Callable]]) -> list[tuple[str, dict]]:
     """Each rule's best model that no earlier rule already took."""
     picks, taken = [], set()
     for label, key in rules:
@@ -37,10 +38,11 @@ def local_picks(num_ctx: int, needed: int, reply: int, timeout_s: float, install
         rows = _llmfit("/api/v1/models", {"limit": 1000, "min_fit": "good", "max_context": num_ctx})["models"]
     except (requests.RequestException, ValueError, KeyError):
         return {"mode": "local", "tokens_needed": needed, "hardware": None, "picks": [], "hint": HINT}
-    sys = system.get("system", {})
-    hardware = {"name": sys.get("gpu_name") or sys.get("cpu_name"), "memory_gb": sys.get("total_ram_gb") if sys.get("unified_memory") or not sys.get("has_gpu") else sys.get("gpu_vram_gb"),
-                "unified": bool(sys.get("unified_memory"))}
-    candidates = [m for m in rows if m.get("ollama_name") and m.get("runnable", True) and m.get("fit_level") in ("perfect", "good")]
+    hw = system.get("system", {})
+    hardware = {"name": hw.get("gpu_name") or hw.get("cpu_name"), "memory_gb": hw.get("total_ram_gb") if hw.get("unified_memory") or not hw.get("has_gpu") else hw.get("gpu_vram_gb"),
+                "unified": bool(hw.get("unified_memory"))}
+    usable = lambda m: all(isinstance(v, (int, float)) for v in (m.get("score"), (m.get("score_components") or {}).get("quality"), m.get("estimated_tps"), m.get("memory_required_gb"), m.get("memory_available_gb"))) and m["estimated_tps"] > 0
+    candidates = [m for m in rows if m.get("ollama_name") and m.get("runnable", True) and m.get("fit_level") in ("perfect", "good") and usable(m)]
     above_floor = [m for m in candidates if m["score_components"]["quality"] >= QUALITY_FLOOR]
     # distinct: assign in order Balanced, Best quality, Fastest; a collision takes the next best
     picks = _pick_distinct(candidates, [("Balanced", lambda m: m["score"]), ("Best quality", lambda m: m["score_components"]["quality"])])

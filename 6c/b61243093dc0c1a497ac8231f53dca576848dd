@@ -1,0 +1,26 @@
+node_service/whatsapp-agent.test.js
+  s_1e7d950ce3c7d9::t_c7b0609ac847cc 267-282
+node_service/whatsapp-agent.js
+  s_1e7d950ce3c7d9::t_8f68d75fbc23d4 222-225,227,229
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6cb61243093dc0c1a497ac8231f53dca576848dd",
+  "prompts": {},
+  "humans": {
+    "h_0890608decf2a3": {
+      "author": "Ori Suchy <orisuchy@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_1e7d950ce3c7d9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a160f046-4227-4872-82ee-f944f70e687c",
+        "model": "claude-haiku-5-5"
+      },
+      "human_author": "Ori Suchy <orisuchy@gmail.com>"
+    }
+  }
+}

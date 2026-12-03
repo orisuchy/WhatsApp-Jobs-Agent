@@ -1,0 +1,24 @@
+CONTEXT.md
+  s_ccc697aa986244::t_4c2b46f5375fc9 1-23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "019d85af092dd6df519e166383dbff158ea994d9",
+  "prompts": {},
+  "humans": {
+    "h_0890608decf2a3": {
+      "author": "Ori Suchy <orisuchy@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_ccc697aa986244": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "89789492-b314-49ac-b3b8-87c865a2e09b",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Ori Suchy <orisuchy@gmail.com>"
+    }
+  }
+}

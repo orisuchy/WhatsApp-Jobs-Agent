@@ -68,8 +68,18 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   let win;
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
-  app.on('before-quit', () => { quitting = true; for (const c of children) c.kill(); });
+  app.on('before-quit', (e) => {
+    if (quitting) return;
+    quitting = true;
+    if (!children.size) return;
+    e.preventDefault();
+    // SIGTERM first so Chrome shuts down; puppeteer's handler can leave the agent alive, so SIGKILL after 3 s.
+    for (const c of children) c.kill();
+    const force = setTimeout(() => { for (const c of children) c.kill('SIGKILL'); }, 3000);
+    const poll = setInterval(() => { if (!children.size) { clearInterval(poll); clearTimeout(force); app.quit(); } }, 100);
+  });
   app.on('window-all-closed', () => app.quit());
+  for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => app.quit());
 
   app.whenReady().then(async () => {
     const { dataDir, authDir, logDir } = lib.appPaths(app.getPath('userData'));

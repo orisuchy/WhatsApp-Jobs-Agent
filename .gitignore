@@ -18,3 +18,7 @@ data/
 .claude/settings.local.json
 .scratch/
 .playwright-mcp/
+
+desktop/node_modules/
+desktop/dist/
+desktop/build/

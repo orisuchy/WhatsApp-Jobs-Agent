@@ -1,0 +1,24 @@
+python_service/main.py
+  s_053ff636ae4be5::t_ed2c3cc11f36e9 23,617-620
+python_service/static/index.html
+  s_053ff636ae4be5::t_60b041362b8d08 550,552
+  s_053ff636ae4be5::t_ed2c3cc11f36e9 459,549,551
+python_service/tests/test_health.py
+  s_053ff636ae4be5::t_ed2c3cc11f36e9 54-66
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d5d0f2acd9b4924a376165a0b8062312c597af9e",
+  "prompts": {},
+  "sessions": {
+    "s_053ff636ae4be5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "444f4957-f487-47b0-a580-21e4b1f55e80",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Ori Suchy <orisuchy@gmail.com>"
+    }
+  }
+}

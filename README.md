@@ -239,6 +239,24 @@ seconds. On other computers it works, but each posting can take a minute or more
 
 If your computer gets slow or a model keeps timing out, switch to the smaller model or a paid service.
 
+### Choosing a model
+
+With **Provider** set to *Ollama*, click **Help me choose a model** next to the Model field. Job Agent
+looks at your computer and suggests three models: *Best quality*, *Balanced* and *Fastest*. Each shows
+how much memory it needs, about how fast it runs and how long one posting should take (these are
+estimates). A warning appears if a model is likely too slow. Click **Use this model**, then save.
+If the model is not installed yet, the card shows the `ollama pull` command to copy.
+
+To look at your computer, Job Agent needs a small free tool called llmfit running on your Mac.
+Install it once and leave it running while you choose:
+
+```bash
+brew install llmfit
+llmfit serve
+```
+
+Save any change to Provider or Server address first; the suggestions use the saved settings.
+
 **To use a paid service:** create an API key on the provider's website, then in
 **Settings → AI model** set **Provider** to *OpenAI-compatible API*, and fill in **Server
 address**, **Model** and **API key** from this table:

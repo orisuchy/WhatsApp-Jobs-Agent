@@ -20,9 +20,10 @@ from pydantic import BaseModel, Field, field_validator
 from pypdf import PdfReader
 import requests
 
-from llm import complete_json, list_models, load_llm_client, log_if_timeout, model_context
+from llm import DEFAULT_TIMEOUT_S, complete_json, list_models, load_llm_client, log_if_timeout, model_context
 from prompts import CV_ORGANIZER, evaluation_prompt, scoring_prefs
 import geo
+import model_chooser
 import outputs
 import settings
 from logger import setup_logger
@@ -583,6 +584,15 @@ def log_context_warning() -> None:
 @app.get("/api/context")
 def api_context() -> dict:
     return context_report()
+
+
+@app.get("/api/model-chooser")
+def api_model_chooser() -> dict:
+    """Local model picks for the saved settings. Read-only: no llm_lock, no LLM call."""
+    report = context_report()
+    installed, _ = list_models()
+    return model_chooser.local_picks(int(os.environ.get("LLM_NUM_CTX") or 16384), report["needed"], REPLY_TOKENS,
+                                     float(os.environ.get("LLM_TIMEOUT_S") or DEFAULT_TIMEOUT_S), installed)
 
 
 @app.get("/api/home")

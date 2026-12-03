@@ -81,6 +81,9 @@
   .meter { height: 8px; border-radius: 4px; background: color-mix(in srgb, currentColor 20%, transparent); overflow: hidden; }
   .meter i { display: block; height: 100%; background: currentColor; }
   .ctx small { opacity: .85; }
+  .picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: .8rem; }
+  .pick { border: 1px solid var(--line); border-radius: 8px; padding: .7rem .8rem; display: grid; gap: .3rem; align-content: start; }
+  .pick code { word-break: break-all; }
 
   #qrbox { display: grid; justify-items: center; gap: .8rem; text-align: center; }
   #qr { background: #fff; padding: 14px; border-radius: 10px; line-height: 0; } #qr img, #qr canvas { max-width: 100%; height: auto; }
@@ -459,6 +462,8 @@ function buildForm() {
       field('LLM_BASE_URL', 'Server address', 'Leave empty for the default local Ollama.', { placeholder: 'http://host.docker.internal:11434' }),
       field('LLM_API_KEY', 'API key', 'Only needed for hosted APIs, not for local Ollama.'),
       'LLM_NUM_CTX' in base && field('LLM_NUM_CTX', 'Context size (tokens)', 'Ollama only: how much text the model reads per posting. Bigger needs more memory.', { placeholder: '16384', numeric: true })),
+      h('div', { id: 'chooser-btn' }, h('button', { type: 'button', textContent: 'Help me choose a model', onclick: () => openChooser() })),
+      h('div', { id: 'chooser' }),
       h('datalist', { id: 'models' })),
     card('sec-outputs', 'Where matches go', h('p', { className: 'err', 'data-err': 'OUTPUTS', role: 'alert' }), ...outs));
   form.addEventListener('input', (e) => { const k = e.target.dataset.k; if (k) set(k, e.target.value.trim()); });
@@ -488,6 +493,7 @@ function changed() {
   const w = WEIGHTS.map(([k, label, d]) => [label, /^\d+$/.test(cur(k)) ? +cur(k) : d]), total = w.reduce((a, [, v]) => a + v, 0);
   if ($('wsum')) $('wsum').textContent = total ? 'Counts as: ' + w.filter(([, v]) => v).map(([l, v]) => `${l} ${Math.round(100 * v / total)}%`).join(' · ') : 'All zero: the default weights are used.';
   for (const d of form.querySelectorAll('[data-for]')) d.hidden = !outs.includes(d.dataset.for);
+  $('chooser-btn').hidden = cur('LLM_PROVIDER') !== 'ollama'; if ($('chooser-btn').hidden) $('chooser').replaceChildren();
   const ctxField = form.querySelector('[data-field=LLM_NUM_CTX]'); if (ctxField) ctxField.hidden = cur('LLM_PROVIDER') !== 'ollama';
   const errs = errors();
   for (const e of form.querySelectorAll('[data-err]')) {
@@ -557,6 +563,28 @@ function renderCtx() {
         c.model, c.breakdown && `instructions ${num(b.instructions)} · profile ${num(b.profile)} · posting ${num(b.posting)} · reply ${num(b.reply)}`].filter(Boolean).join(' · ') }),
       host.dataset.compact && h('a', { href: '#settings:sec-llm', textContent: 'Open AI model settings' })));
   }
+}
+
+// --- Model chooser: local picks for this computer (read-only; loads only on click) ---
+async function openChooser() {
+  const box = $('chooser'), say = (...kids) => box.replaceChildren(h('div', { className: 'ctx', role: 'status' }, ...kids));
+  if ('LLM_PROVIDER' in draft || 'LLM_BASE_URL' in draft) return say(h('p', { textContent: 'Save your Provider and Server address changes first, then click Help me choose again.' }));
+  say(h('p', { textContent: 'Checking your computer…' }));
+  const r = await api('/api/model-chooser').catch(() => null);
+  if (!r) return say(h('p', { textContent: 'Could not get recommendations. Is Job Agent up to date?' }));
+  const hw = r.hardware;
+  const head = [hw && `Your computer: ${hw.name || 'unknown chip'}, ${hw.memory_gb} GB ${hw.unified ? 'shared' : 'graphics'} memory`, `about ${num(r.tokens_needed)} tokens needed per posting`].filter(Boolean).join(' · ');
+  const cards = r.picks.map((p) => h('div', { className: 'pick' },
+    h('b', { textContent: p.label }), h('code', { textContent: p.tag }),
+    h('small', { textContent: `Needs about ${p.memory_needed_gb} GB of ${p.memory_available_gb} GB available (estimate)` }),
+    h('small', { textContent: `Speed: about ${p.tokens_per_second} tokens/s, about ${p.seconds_per_posting ?? '?'} s per posting (estimates)` }),
+    p.over_timeout && h('small', { className: 'err', textContent: 'May be too slow: likely longer than your analysis timeout.' }),
+    h('small', { textContent: p.installed ? 'Already installed' : `Download: about ${p.download_gb} GB` }),
+    !p.installed && h('small', {}, h('code', { textContent: 'ollama pull ' + p.tag }), ' ',
+      h('button', { type: 'button', textContent: 'Copy', onclick: (e) => { navigator.clipboard?.writeText('ollama pull ' + p.tag); e.target.textContent = 'Copied'; } })),
+    h('button', { type: 'button', textContent: 'Use this model', onclick: () => { const i = $('f-LLM_MODEL'); i.value = p.tag; set('LLM_MODEL', p.tag); } })));
+  box.replaceChildren(h('div', { className: 'ctx', role: 'status' }, h('b', { textContent: 'Model suggestions' }), h('small', { textContent: head }),
+    r.hint && h('p', { textContent: r.hint }), cards.length > 0 && h('div', { className: 'picks' }, ...cards)));
 }
 
 // --- Status, QR, setup checklist ------------------------------------------------

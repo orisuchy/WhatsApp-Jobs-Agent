@@ -1,0 +1,28 @@
+python_service/static/index.html
+  s_20387112d9175d::t_6208a42be7f10f 469-470,597,605,614,619
+python_service/model_chooser.py
+  s_20387112d9175d::t_f57a4b435df9cd 32-49,91-93,95,98,148-152
+python_service/tests/test_model_chooser.py
+  s_20387112d9175d::t_6208a42be7f10f 33-37,44,48-51,120,192,195,237-242
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fb9ddc905ea854bffc416b9e4853b08cb34ab932",
+  "prompts": {},
+  "humans": {
+    "h_0890608decf2a3": {
+      "author": "Ori Suchy <orisuchy@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_20387112d9175d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "59f4e177-5633-4626-ae6d-8d70e97bc490",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Ori Suchy <orisuchy@gmail.com>"
+    }
+  }
+}

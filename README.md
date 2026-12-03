@@ -257,6 +257,8 @@ llmfit serve
 
 If llmfit runs somewhere else, set `LLMFIT_URL` in your `.env` file (default `http://host.docker.internal:8787`).
 
+No llmfit? Switch **Your computer** to *Manual*, type your RAM (and graphics memory, if it has its own) in GB, and click **Get picks**; nothing needs installing.
+
 Save any change to Provider or Server address first; the suggestions use the saved settings.
 
 **To use a paid service:** create an API key on the provider's website, then in

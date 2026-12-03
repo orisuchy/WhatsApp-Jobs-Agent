@@ -1,5 +1,7 @@
 """Model chooser: recommend local Ollama models for this computer, using the host's llmfit server."""
+import json
 import os
+import subprocess
 from typing import Callable
 
 import requests
@@ -7,6 +9,8 @@ import requests
 DEFAULT_LLMFIT_URL = "http://host.docker.internal:8787"
 QUALITY_FLOOR = 70       # "Fastest" only considers models at or above this llmfit quality score (0-100)
 PREFILL_SPEEDUP = 10     # ponytail: rough guess, reading the prompt is ~10x faster than writing the reply; replace with llmfit's prefill_tps if it proves too coarse
+MAX_GB = 4096            # upper bound for manually entered memory
+MANUAL_HINT = "Could not work out suggestions from the numbers you entered. Check them and try again."
 HINT = "Job Agent could not reach llmfit on your computer. Install it with `brew install llmfit`, then start it with `llmfit serve` and click Help me choose again."
 
 
@@ -32,6 +36,30 @@ def _pick_distinct(candidates: list[dict], rules: list[tuple[str, Callable]]) ->
     return picks
 
 
+def _llmfit_binary(ram_gb: float, gpu_gb: float | None, num_ctx: int) -> dict:
+    """Run the bundled llmfit with the user's numbers. Arguments only, never a shell."""
+    cmd = [os.environ.get("LLMFIT_BIN") or "llmfit", "--ram", f"{ram_gb:g}G"]
+    if gpu_gb:
+        cmd += ["--memory", f"{gpu_gb:g}G"]
+    cmd += ["--max-context", str(num_ctx), "--codes", "recommend", "--json", "-n", "1000", "--min-fit", "good"]
+    out = subprocess.run(cmd, capture_output=True, text=True, timeout=30, check=True).stdout
+    return json.loads(out)
+
+
+def valid_manual(ram_gb: float, gpu_gb: float | None) -> bool:
+    return 0 < ram_gb <= MAX_GB and (gpu_gb is None or 0 < gpu_gb <= MAX_GB)
+
+
+def manual_picks(ram_gb: float, gpu_gb: float | None, num_ctx: int, needed: int, reply: int, timeout_s: float, installed: list[str]) -> dict:
+    try:
+        data = _llmfit_binary(ram_gb, gpu_gb, num_ctx)
+        rows = data["models"]
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError):
+        return {"mode": "local", "tokens_needed": needed, "hardware": None, "picks": [], "hint": MANUAL_HINT}
+    hardware = {"name": "Numbers you entered", "memory_gb": gpu_gb or ram_gb, "unified": not gpu_gb}
+    return _picks(hardware, rows, needed, reply, timeout_s, installed)
+
+
 def local_picks(num_ctx: int, needed: int, reply: int, timeout_s: float, installed: list[str]) -> dict:
     try:
         system = _llmfit("/api/v1/system")
@@ -41,6 +69,10 @@ def local_picks(num_ctx: int, needed: int, reply: int, timeout_s: float, install
     hw = system.get("system", {})
     hardware = {"name": hw.get("gpu_name") or hw.get("cpu_name"), "memory_gb": hw.get("total_ram_gb") if hw.get("unified_memory") or not hw.get("has_gpu") else hw.get("gpu_vram_gb"),
                 "unified": bool(hw.get("unified_memory"))}
+    return _picks(hardware, rows, needed, reply, timeout_s, installed)
+
+
+def _picks(hardware: dict, rows: list[dict], needed: int, reply: int, timeout_s: float, installed: list[str]) -> dict:
     usable = lambda m: all(isinstance(v, (int, float)) for v in (m.get("score"), (m.get("score_components") or {}).get("quality"), m.get("estimated_tps"), m.get("memory_required_gb"), m.get("memory_available_gb"))) and m["estimated_tps"] > 0
     candidates = [m for m in rows if m.get("ollama_name") and m.get("runnable", True) and m.get("fit_level") in ("perfect", "good") and usable(m)]
     above_floor = [m for m in candidates if m["score_components"]["quality"] >= QUALITY_FLOOR]

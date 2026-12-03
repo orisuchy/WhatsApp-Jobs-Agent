@@ -566,14 +566,31 @@ function renderCtx() {
 }
 
 // --- Model chooser: local picks for this computer (read-only; loads only on click) ---
-async function openChooser() {
-  const box = $('chooser'), say = (...kids) => box.replaceChildren(h('div', { className: 'ctx', role: 'status' }, ...kids));
-  if ('LLM_PROVIDER' in draft || 'LLM_BASE_URL' in draft) return say(h('p', { textContent: 'Save your Provider and Server address changes first, then click Help me choose again.' }));
-  say(h('p', { textContent: 'Checking your computer…' }));
-  const r = await api('/api/model-chooser').catch(() => null);
-  if (!r) return say(h('p', { textContent: 'Could not get recommendations. Is Job Agent up to date?' }));
+const chooserPrefs = () => { try { return { mode: 'auto', ram: '', gpu: '', ...JSON.parse(localStorage.getItem('chooser') || '{}') }; } catch { return { mode: 'auto', ram: '', gpu: '' }; } };
+const saveChooserPrefs = (p) => { try { localStorage.setItem('chooser', JSON.stringify(p)); } catch { /* private mode: just don't remember */ } };
+async function openChooser(next) {
+  const box = $('chooser'), prefs = { ...chooserPrefs(), ...next };
+  saveChooserPrefs(prefs);
+  const manual = prefs.mode === 'manual';
+  const wrap = (...kids) => box.replaceChildren(h('div', { className: 'ctx', role: 'status' }, controls(), ...kids));
+  const say = (text) => wrap(h('p', { textContent: text }));
+  const field = (id, label, v) => h('label', {}, label + ' ', h('input', { id, type: 'number', min: '1', step: 'any', value: v, style: 'width:6rem' }));
+  const controls = () => h('div', {},
+    h('b', { textContent: 'Your computer: ' }),
+    ...[['auto', 'Auto'], ['manual', 'Manual']].map(([m, t]) => h('label', {}, h('input', { type: 'radio', name: 'hwmode', checked: prefs.mode === m, onchange: () => openChooser({ mode: m }) }), ' ' + t + ' ')),
+    manual && h('div', {}, field('hw-ram', 'RAM (GB)', prefs.ram), ' ', field('hw-gpu', 'GPU memory (GB, optional)', prefs.gpu), ' ',
+      h('button', { type: 'button', textContent: 'Get picks', onclick: () => openChooser({ ram: $('hw-ram').value.trim(), gpu: $('hw-gpu').value.trim() }) })));
+  if ('LLM_PROVIDER' in draft || 'LLM_BASE_URL' in draft) return say('Save your Provider and Server address changes first, then click Help me choose again.');
+  let url = '/api/model-chooser';
+  if (manual) {
+    const ram = Number(prefs.ram), gpu = prefs.gpu === '' ? null : Number(prefs.gpu);
+    if (!(ram > 0) || (gpu !== null && !(gpu > 0))) return say('Type how much RAM your computer has (in GB), and the graphics memory if it has its own, then click Get picks.');
+    url += `?ram_gb=${ram}` + (gpu ? `&gpu_gb=${gpu}` : '');
+  }
+  say('Checking your computer…');
+  let r; try { r = await api(url); } catch (e) { return say(e.status === 400 ? e.message : 'Could not get recommendations. Is Job Agent up to date?'); }
   const hw = r.hardware;
-  const head = [hw && `Your computer: ${hw.name || 'unknown chip'}, ${hw.memory_gb} GB ${hw.unified ? 'shared' : 'graphics'} memory`, `about ${num(r.tokens_needed)} tokens needed per posting`].filter(Boolean).join(' · ');
+  const head = [hw && `${manual ? 'Using' : 'Your computer:'} ${hw.name || 'unknown chip'}, ${hw.memory_gb} GB ${hw.unified ? 'shared' : 'graphics'} memory`, `about ${num(r.tokens_needed)} tokens needed per posting`].filter(Boolean).join(' · ');
   const cards = r.picks.map((p) => h('div', { className: 'pick' },
     h('b', { textContent: p.label }), h('code', { textContent: p.tag }),
     h('small', { textContent: `Needs about ${p.memory_needed_gb} GB of ${p.memory_available_gb} GB available (estimate)` }),
@@ -583,8 +600,10 @@ async function openChooser() {
     !p.installed && h('small', {}, h('code', { textContent: 'ollama pull ' + p.tag }), ' ',
       h('button', { type: 'button', textContent: 'Copy', onclick: (e) => { navigator.clipboard?.writeText('ollama pull ' + p.tag); e.target.textContent = 'Copied'; } })),
     h('button', { type: 'button', textContent: 'Use this model', onclick: () => { const i = $('f-LLM_MODEL'); i.value = p.tag; set('LLM_MODEL', p.tag); } })));
-  box.replaceChildren(h('div', { className: 'ctx', role: 'status' }, h('b', { textContent: 'Model suggestions' }), h('small', { textContent: head }),
-    r.hint && h('p', { textContent: r.hint }), cards.length > 0 && h('div', { className: 'picks' }, ...cards)));
+  wrap(h('b', { textContent: 'Model suggestions' }), h('small', { textContent: head }),
+    r.hint && h('p', { textContent: r.hint }),
+    !manual && !hw && h('p', {}, h('button', { type: 'button', textContent: 'Enter my computer\'s memory instead', onclick: () => openChooser({ mode: 'manual' }) })),
+    cards.length > 0 && h('div', { className: 'picks' }, ...cards));
 }
 
 // --- Status, QR, setup checklist ------------------------------------------------

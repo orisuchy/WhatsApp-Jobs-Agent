@@ -91,3 +91,51 @@ def test_unreachable_gives_hint_and_no_picks(monkeypatch):
 def test_rows_with_missing_numbers_are_skipped(chooser):
     r = chooser([row("nulltps:1", tps=None), {"ollama_name": "bare:1", "fit_level": "good"}, row("ok:1")])
     assert [p["tag"] for p in r["picks"]] == ["ok:1"]
+
+
+@pytest.fixture
+def manual(monkeypatch):
+    seen = []
+
+    def fake_binary(ram, gpu, ctx):
+        seen.append((ram, gpu, ctx))
+        return {"models": [row("a:1", score=90), row("b:1", score=80, quality=95)]}
+    monkeypatch.setattr(model_chooser, "_llmfit_binary", fake_binary)
+    monkeypatch.setattr(main, "list_models", lambda env=None: ([], None))
+
+    def get(q):
+        with TestClient(main.app) as c:
+            return c.get("/api/model-chooser" + q)
+    get.seen = seen
+    return get
+
+def test_manual_passes_numbers_and_returns_same_shape(manual, monkeypatch):
+    monkeypatch.setitem(main.os.environ, "LLM_NUM_CTX", "8192")
+    r = manual("?ram_gb=16&gpu_gb=8").json()
+    assert manual.seen == [(16.0, 8.0, 8192)]
+    assert [p["label"] for p in r["picks"]] == ["Best quality", "Balanced"] and r["mode"] == "local" and r["tokens_needed"] > 0
+    assert r["hardware"]["memory_gb"] == 8.0 and not r["hardware"]["unified"]
+    assert manual("?ram_gb=16").json()["hardware"]["unified"] and manual.seen[-1][1] is None
+
+@pytest.mark.parametrize("q", ["?ram_gb=0", "?ram_gb=-4", "?ram_gb=999999", "?ram_gb=16&gpu_gb=0", "?ram_gb=16&gpu_gb=99999", "?ram_gb=nan", "?ram_gb=abc"])
+def test_manual_rejects_bad_numbers(manual, q):
+    assert manual(q).status_code in (400, 422) and not manual.seen
+
+def test_binary_command_is_an_argument_list(monkeypatch):
+    got = {}
+    def fake_run(cmd, **kw):
+        got["cmd"], got["kw"] = cmd, kw
+        return type("R", (), {"stdout": '{"models": []}'})()
+    monkeypatch.setattr(model_chooser.subprocess, "run", fake_run)
+    model_chooser._llmfit_binary(16, 8, 8192)
+    c = got["cmd"]
+    assert isinstance(c, list) and not got["kw"].get("shell")
+    assert c[c.index("--ram") + 1] == "16G" and c[c.index("--memory") + 1] == "8G" and c[c.index("--max-context") + 1] == "8192"
+
+@pytest.mark.parametrize("exc", [FileNotFoundError("no binary"), model_chooser.subprocess.CalledProcessError(1, "llmfit"), ValueError("bad json")])
+def test_manual_binary_failure_is_a_plain_message(manual, monkeypatch, exc):
+    def boom(*a):
+        raise exc
+    monkeypatch.setattr(model_chooser, "_llmfit_binary", boom)
+    r = manual("?ram_gb=16").json()
+    assert r["picks"] == [] and r["hint"] and "Traceback" not in r["hint"]

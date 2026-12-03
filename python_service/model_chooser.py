@@ -97,6 +97,7 @@ def _picks(hardware: dict, rows: list[dict], needed: int, reply: int, timeout_s:
 
 
 # --- Paid picks: OpenRouter's public price list (no key, cached 24 h) ---
+ORDER = ["Best value", "Cheapest good enough", "Best quality"]
 _price_cache: dict = {"at": 0.0, "models": None}
 
 def _price_list() -> list[dict]:
@@ -120,7 +121,7 @@ def _priced(m: dict, needed: int, reply: int) -> dict | None:
         return None
     if pp < 0 or cp < 0 or not isinstance(index, (int, float)) or not _standard(m["id"]):  # negative price = router
         return None
-    return {"id": m["id"], "index": index, "context": ctx, "cost": round(1000 * ((needed - reply) * pp + reply * cp), 4)}
+    return {"id": m["id"], "index": index, "context": ctx, "cost": 1000 * ((needed - reply) * pp + reply * cp)}
 
 def paid_picks(provider_models: list[str], list_error: str | None, openrouter: bool, needed: int, reply: int) -> dict:
     out = {"mode": "paid", "tokens_needed": needed, "reply_tokens": reply, "picks": [], "elsewhere": None, "hint": None}
@@ -141,17 +142,20 @@ def paid_picks(provider_models: list[str], list_error: str | None, openrouter: b
     value = [p for p in good if p["cost"] > 0]
     rules = [("Best value", value, lambda p: (p["index"] / p["cost"], p["index"])),
              ("Cheapest good enough", good, lambda p: (-p["cost"], p["index"])),
-             ("Best quality", mine, lambda p: (p["index"], -p["cost"]))]
+             ("Best quality", mine, lambda p: (p["index"], -p["cost"]))]  # distinct: a model already taken is skipped, so this can be the 2nd-best index
     taken = set()
     for label, pool, key in rules:
         best = next(iter(sorted((p for p in pool if p["id"] not in taken), key=key, reverse=True)), None)
         if best:
             taken.add(best["id"])
-            out["picks"].append({"label": label, "model": offered[best["id"]], "cost_per_1000": best["cost"], "quality": best["index"], "context": best["context"]})
+            out["picks"].append({"label": label, "model": offered[best["id"]], "cost_per_1000": round(best["cost"], 4), "quality": best["index"], "context": best["context"]})
+    out["picks"].sort(key=lambda p: ORDER.index(p["label"]))
     top = next((p for p in out["picks"] if p["label"] == "Best value"), None)
     if top:
-        rivals = [p for p in priced if p["id"] not in offered and p["index"] >= top["quality"] and p["cost"] <= top["cost_per_1000"] / 2]
+        mine_names = {n.split("/", 1)[-1] for n in provider_models}  # same model under another vendor's id is still offered
+        rivals = [p for p in priced if p["id"] not in offered and (openrouter or p["id"].split("/", 1)[-1] not in mine_names)
+                  and p["index"] >= top["quality"] and p["cost"] <= top["cost_per_1000"] / 2]
         if rivals:
             c = min(rivals, key=lambda p: (p["cost"], -p["index"]))
-            out["elsewhere"] = {"model": c["id"], "cost_per_1000": c["cost"], "quality": c["index"]}
+            out["elsewhere"] = {"model": c["id"], "cost_per_1000": round(c["cost"], 4), "quality": c["index"]}
     return out

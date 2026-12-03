@@ -224,3 +224,9 @@ def test_price_list_is_cached(paid):
     paid([orm("a/m", 60)], ["m"])
     paid([orm("a/m", 60)], ["m"], fresh=False)
     assert len(paid.calls) == 1
+
+
+def test_elsewhere_skips_same_model_under_another_vendor(paid):
+    cat = [orm("a/mine", 60, "0.000004", "0.000016"), orm("z/mine", 70, "0.00000001", "0.00000001")]
+    assert paid(cat, ["mine"])["elsewhere"] is None  # z/mine is "mine" under another vendor: not elsewhere
+    assert paid(cat + [orm("b/other", 70, "0.00000001", "0.00000001")], ["mine"])["elsewhere"]["model"] == "b/other"

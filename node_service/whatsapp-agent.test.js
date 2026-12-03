@@ -264,6 +264,22 @@ test('clientOptions pins WhatsApp Web only when WWEBJS_WEB_VERSION is set', () =
   assert.match(o.webVersionCache.remotePath, /wa-version\/main\/html\/2\.3000\.1\.html$/);
 });
 
+test('clientOptions uses CHROME_PATH when set, /usr/bin/chromium otherwise', () => {
+  const { clientOptions } = require('./whatsapp-agent');
+  assert.equal(clientOptions(undefined, { CHROME_PATH: '/opt/chrome/chrome' }).puppeteer.executablePath, '/opt/chrome/chrome');
+  assert.equal(clientOptions(undefined, {}).puppeteer.executablePath, '/usr/bin/chromium');
+});
+
+test('clientOptions puts the WhatsApp session in WWEBJS_AUTH_DIR when set, library default otherwise', () => {
+  const path = require('node:path');
+  const os = require('node:os');
+  const { LocalAuth } = require('whatsapp-web.js');
+  const { clientOptions } = require('./whatsapp-agent');
+  const dir = path.join(os.tmpdir(), 'wwebjs-test-session');
+  assert.equal(clientOptions(undefined, { WWEBJS_AUTH_DIR: dir }).authStrategy.dataPath, path.resolve(dir));
+  assert.equal(clientOptions(undefined, {}).authStrategy.dataPath, new LocalAuth().dataPath);
+});
+
 test('a restart request in the state-push reply exits the process', async (t) => {
   const agent = require('./whatsapp-agent');
   const exits = [];

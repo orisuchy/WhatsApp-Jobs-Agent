@@ -219,11 +219,14 @@ async function processSingleResult(client, result, text) {
 
 // WWEBJS_WEB_VERSION pins WhatsApp Web to a known-good build (archived by wppconnect-team/wa-version),
 // for when a new WhatsApp Web release breaks whatsapp-web.js. Unset = library default.
-function clientOptions(webVersion = process.env.WWEBJS_WEB_VERSION) {
+// CHROME_PATH and WWEBJS_AUTH_DIR let the desktop app point at its bundled Chrome and its own session folder.
+// Unset = the Docker defaults (/usr/bin/chromium, the library's ./.wwebjs_auth/).
+function clientOptions(webVersion, env = process.env) {
+  webVersion = webVersion ?? env.WWEBJS_WEB_VERSION;
   const opts = {
-    authStrategy: new LocalAuth(),
+    authStrategy: new LocalAuth(env.WWEBJS_AUTH_DIR ? { dataPath: env.WWEBJS_AUTH_DIR } : {}),
     puppeteer: {
-      executablePath: '/usr/bin/chromium',
+      executablePath: env.CHROME_PATH || '/usr/bin/chromium',
       args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
     },
   };

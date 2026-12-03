@@ -261,6 +261,15 @@ No llmfit? Switch **Your computer** to *Manual*, type your RAM (and graphics mem
 
 Save any change to Provider or Server address first; the suggestions use the saved settings.
 
+**Paid service:** with **Provider** set to *OpenAI-compatible API*, the same button shows three picks from the
+models your provider offers: *Best value*, *Cheapest good enough* and *Best quality*. Each shows about what
+1,000 postings would cost (an estimate from the tokens one posting needs, shown on the panel), a quality
+score and the context size. If another provider is much cheaper for similar quality, one extra line says so.
+Prices and context sizes come from [OpenRouter's public model list](https://openrouter.ai/models) and quality
+scores from Artificial Analysis; the list is downloaded once a day. It costs nothing to ask and sends nothing
+about you. Models missing from that list (for example on a local OpenAI-compatible server) cannot be compared.
+Save Provider, Server address and API key first.
+
 **To use a paid service:** create an API key on the provider's website, then in
 **Settings → AI model** set **Provider** to *OpenAI-compatible API*, and fill in **Server
 address**, **Model** and **API key** from this table:

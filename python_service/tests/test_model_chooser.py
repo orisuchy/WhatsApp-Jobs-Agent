@@ -139,3 +139,88 @@ def test_manual_binary_failure_is_a_plain_message(manual, monkeypatch, exc):
     monkeypatch.setattr(model_chooser, "_llmfit_binary", boom)
     r = manual("?ram_gb=16").json()
     assert r["picks"] == [] and r["hint"] and "Traceback" not in r["hint"]
+
+
+# --- paid picks ---
+def orm(id, index=50, pp="0.000001", cp="0.000004", ctx=128000, **kw):
+    bench = {"artificial_analysis": {"intelligence_index": index}} if index is not None else {}
+    return {"id": id, "pricing": {"prompt": pp, "completion": cp}, "context_length": ctx, "benchmarks": bench, **kw}
+
+
+@pytest.fixture
+def paid(monkeypatch):
+    monkeypatch.setattr(model_chooser, "_price_cache", {"at": 0.0, "models": None})
+    monkeypatch.setitem(main.os.environ, "LLM_PROVIDER", "openai")
+    calls = []
+
+    def run(catalog, offered, error=None, base=None, fresh=True):
+        if fresh:
+            monkeypatch.setattr(model_chooser, "_price_cache", {"at": 0.0, "models": None})
+        class R:
+            def raise_for_status(self): pass
+            def json(self): return {"data": catalog}
+        def get(url, **kw):
+            calls.append(url)
+            if catalog is None:
+                raise requests.ConnectionError("down")
+            return R()
+        monkeypatch.setattr(model_chooser.requests, "get", get)
+        monkeypatch.setattr(main, "list_models", lambda env=None: (list(offered), error))
+        if base:
+            monkeypatch.setitem(main.os.environ, "LLM_BASE_URL", base)
+        with TestClient(main.app) as c:
+            return c.get("/api/model-chooser").json()
+    run.calls = calls
+    return run
+
+
+def test_cost_arithmetic_and_figures(paid):
+    needed = main.context_report()["needed"]
+    r = paid([orm("acme/m1", index=60, pp="0.000002", cp="0.00001", ctx=200000)], ["m1"])
+    p = r["picks"][0]
+    assert p["cost_per_1000"] == pytest.approx(1000 * ((needed - 500) * 2e-6 + 500 * 1e-5), abs=1e-3)
+    assert (p["quality"], p["context"], p["model"]) == (60, 200000, "m1") and r["tokens_needed"] == needed and r["reply_tokens"] == 500
+
+
+def test_pick_rules_floor_free_and_distinct(paid):
+    cat = [orm("a/big", 80, "0.00001", "0.00003"), orm("a/mid", 50, "0.000001", "0.000004"), orm("a/cheap", 35, "0.0000001", "0.0000004"),
+           orm("a/dumb", 10, "0", "0"), orm("a/free", 40, "0", "0")]
+    p = {x["label"]: x["model"] for x in paid(cat, ["big", "mid", "cheap", "dumb", "free"])["picks"]}
+    assert p == {"Best value": "cheap", "Cheapest good enough": "free", "Best quality": "big"}  # free qualifies for cheapest; dumb is under the floor
+    r = paid([orm("a/only", 60)], ["only"])
+    assert [x["label"] for x in r["picks"]] == ["Best value"]
+
+
+def test_matching_by_part_after_slash_and_openrouter_exact(paid):
+    cat = [orm("openai/gpt-x", 60), orm("vendor/gpt-x", 20)]
+    assert [x["model"] for x in paid(cat, ["gpt-x"])["picks"]][0] == "gpt-x"
+    r = paid(cat, ["openai/gpt-x"], base="https://openrouter.ai/api/v1")
+    assert r["picks"][0]["model"] == "openai/gpt-x"
+    assert paid(cat, ["gpt-x"], base="https://openrouter.ai/api/v1")["picks"] == []
+
+
+def test_dropped_models(paid):
+    cat = [orm("a/router", 99, "-1", "-1"), orm("a/noindex", None), orm("a/small", 99, ctx=1000), orm("a/m:batch", 99), orm("a/ok", 40)]
+    r = paid(cat, ["router", "noindex", "small", "m:batch", "ok"])
+    assert [p["model"] for p in r["picks"]] == ["ok"]
+
+
+def test_elsewhere_present_and_absent(paid):
+    mine = orm("a/mine", 60, "0.000004", "0.000016")
+    cat = [mine, orm("b/rival", 65, "0.000001", "0.000004"), orm("b/rival2", 61, "0.0000005", "0.000002"), orm("b/weak", 59, "0.0000001", "0.0000001"), orm("b/pricey", 70, "0.000003", "0.000012")]
+    e = paid(cat, ["mine"])["elsewhere"]
+    assert e["model"] == "b/rival2" and e["quality"] == 61
+    assert paid([mine, orm("b/pricey", 70, "0.000003", "0.000012")], ["mine"])["elsewhere"] is None
+
+
+def test_plain_messages(paid):
+    assert "price list" in paid(None, ["m"])["hint"] and paid(None, ["m"])["picks"] == []
+    assert "Couldn't list" in paid([orm("a/m")], [], error="Couldn't list models from http://x: boom")["hint"]
+    r = paid([orm("a/m")], ["unrelated"])
+    assert r["picks"] == [] and "nothing to compare" in r["hint"]
+
+
+def test_price_list_is_cached(paid):
+    paid([orm("a/m", 60)], ["m"])
+    paid([orm("a/m", 60)], ["m"], fresh=False)
+    assert len(paid.calls) == 1

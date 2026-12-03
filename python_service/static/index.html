@@ -493,7 +493,6 @@ function changed() {
   const w = WEIGHTS.map(([k, label, d]) => [label, /^\d+$/.test(cur(k)) ? +cur(k) : d]), total = w.reduce((a, [, v]) => a + v, 0);
   if ($('wsum')) $('wsum').textContent = total ? 'Counts as: ' + w.filter(([, v]) => v).map(([l, v]) => `${l} ${Math.round(100 * v / total)}%`).join(' · ') : 'All zero: the default weights are used.';
   for (const d of form.querySelectorAll('[data-for]')) d.hidden = !outs.includes(d.dataset.for);
-  $('chooser-btn').hidden = cur('LLM_PROVIDER') !== 'ollama'; if ($('chooser-btn').hidden) $('chooser').replaceChildren();
   const ctxField = form.querySelector('[data-field=LLM_NUM_CTX]'); if (ctxField) ctxField.hidden = cur('LLM_PROVIDER') !== 'ollama';
   const errs = errors();
   for (const e of form.querySelectorAll('[data-err]')) {
@@ -575,20 +574,22 @@ async function openChooser(next) {
   const wrap = (...kids) => box.replaceChildren(h('div', { className: 'ctx', role: 'status' }, controls(), ...kids));
   const say = (text) => wrap(h('p', { textContent: text }));
   const field = (id, label, v) => h('label', {}, label + ' ', h('input', { id, type: 'number', min: '1', step: 'any', value: v, style: 'width:6rem' }));
-  const controls = () => h('div', {},
+  const paid = cur('LLM_PROVIDER') !== 'ollama';
+  const controls = () => paid ? null : h('div', {},
     h('b', { textContent: 'Your computer: ' }),
     ...[['auto', 'Auto'], ['manual', 'Manual']].map(([m, t]) => h('label', {}, h('input', { type: 'radio', name: 'hwmode', checked: prefs.mode === m, onchange: () => openChooser({ mode: m }) }), ' ' + t + ' ')),
     manual && h('div', {}, field('hw-ram', 'RAM (GB)', prefs.ram), ' ', field('hw-gpu', 'GPU memory (GB, optional)', prefs.gpu), ' ',
       h('button', { type: 'button', textContent: 'Get picks', onclick: () => openChooser({ ram: $('hw-ram').value.trim(), gpu: $('hw-gpu').value.trim() }) })));
-  if ('LLM_PROVIDER' in draft || 'LLM_BASE_URL' in draft) return say('Save your Provider and Server address changes first, then click Help me choose again.');
+  if (['LLM_PROVIDER', 'LLM_BASE_URL', 'LLM_API_KEY'].some((k) => k in draft)) return say('Save your Provider, Server address and API key changes first, then click Help me choose again.');
   let url = '/api/model-chooser';
-  if (manual) {
+  if (manual && !paid) {
     const ram = Number(prefs.ram), gpu = prefs.gpu === '' ? null : Number(prefs.gpu);
     if (!(ram > 0) || (gpu !== null && !(gpu > 0))) return say('Type how much RAM your computer has (in GB), and the graphics memory if it has its own, then click Get picks.');
     url += `?ram_gb=${ram}` + (gpu ? `&gpu_gb=${gpu}` : '');
   }
-  say('Checking your computer…');
+  say(paid ? 'Reading the price list…' : 'Checking your computer…');
   let r; try { r = await api(url); } catch (e) { return say(e.status === 400 ? e.message : 'Could not get recommendations. Is Job Agent up to date?'); }
+  if (r.mode === 'paid') return paidPanel(r, wrap);
   const hw = r.hardware;
   const head = [hw && `${manual ? 'Using' : 'Your computer:'} ${hw.name || 'unknown chip'}, ${hw.memory_gb} GB ${hw.unified ? 'shared' : 'graphics'} memory`, `about ${num(r.tokens_needed)} tokens needed per posting`].filter(Boolean).join(' · ');
   const cards = r.picks.map((p) => h('div', { className: 'pick' },
@@ -604,6 +605,22 @@ async function openChooser(next) {
     r.hint && h('p', { textContent: r.hint }),
     !manual && !hw && h('p', {}, h('button', { type: 'button', textContent: 'Enter my computer\'s memory instead', onclick: () => openChooser({ mode: 'manual' }) })),
     cards.length > 0 && h('div', { className: 'picks' }, ...cards));
+}
+
+function paidPanel(r, wrap) {
+  const money = (v) => '$' + (v < 0.01 && v > 0 ? v.toFixed(4) : v.toFixed(2));
+  const cards = r.picks.map((p) => h('div', { className: 'pick' },
+    h('b', { textContent: p.label }), h('code', { textContent: p.model }),
+    h('small', { textContent: `About ${p.cost_per_1000 > 0 ? money(p.cost_per_1000) : 'free'} per 1,000 postings (estimate)` }),
+    h('small', { textContent: `Quality score: ${p.quality} of 100 · Context: ${num(p.context)} tokens` }),
+    h('button', { type: 'button', textContent: 'Use this model', onclick: () => { const i = $('f-LLM_MODEL'); i.value = p.model; set('LLM_MODEL', p.model); } })));
+  const e = r.elsewhere;
+  wrap(h('b', { textContent: 'Model suggestions' }),
+    h('small', { textContent: `Costs assume about ${num(r.tokens_needed)} tokens per posting, of which ${num(r.reply_tokens)} are the model's reply.` }),
+    r.hint && h('p', { textContent: r.hint }),
+    cards.length > 0 && h('div', { className: 'picks' }, ...cards),
+    e && h('p', { textContent: `Cheaper elsewhere: ${e.model} scores ${e.quality} and costs about ${money(e.cost_per_1000)} per 1,000 postings, but your provider does not offer it.` }),
+    h('small', { textContent: 'Prices and context sizes come from OpenRouter\'s public list; quality scores from Artificial Analysis. Nothing about you is sent, and no model is called.' }));
 }
 
 // --- Status, QR, setup checklist ------------------------------------------------

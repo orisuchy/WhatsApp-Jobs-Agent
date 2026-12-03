@@ -2,6 +2,7 @@
 import json
 import os
 import subprocess
+import time
 from typing import Callable
 
 import requests
@@ -9,6 +10,9 @@ import requests
 DEFAULT_LLMFIT_URL = "http://host.docker.internal:8787"
 QUALITY_FLOOR = 70       # "Fastest" only considers models at or above this llmfit quality score (0-100)
 PREFILL_SPEEDUP = 10     # ponytail: rough guess, reading the prompt is ~10x faster than writing the reply; replace with llmfit's prefill_tps if it proves too coarse
+PRICE_LIST_URL = "https://openrouter.ai/api/v1/models"
+PRICE_CACHE_S = 24 * 3600
+PAID_QUALITY_FLOOR = 30  # Artificial Analysis intelligence index (0-100): "good enough" for scoring a job posting, an adjustable guess
 MAX_GB = 4096            # upper bound for manually entered memory
 MANUAL_HINT = "Could not work out suggestions from the numbers you entered. Check them and try again."
 HINT = "Job Agent could not reach llmfit on your computer. Install it with `brew install llmfit`, then start it with `llmfit serve` and click Help me choose again."
@@ -90,3 +94,64 @@ def _picks(hardware: dict, rows: list[dict], needed: int, reply: int, timeout_s:
                     "download_gb": m.get("disk_size_gb"), "installed": _is_installed(m["ollama_name"], installed)})
     return {"mode": "local", "tokens_needed": needed, "hardware": hardware, "picks": out,
             "hint": None if out else "No Ollama model fits this computer at the current context size. Try a smaller Context size."}
+
+
+# --- Paid picks: OpenRouter's public price list (no key, cached 24 h) ---
+_price_cache: dict = {"at": 0.0, "models": None}
+
+def _price_list() -> list[dict]:
+    if _price_cache["models"] is None or time.time() - _price_cache["at"] > PRICE_CACHE_S:
+        r = requests.get(PRICE_LIST_URL, timeout=10)
+        r.raise_for_status()
+        _price_cache.update(at=time.time(), models=r.json()["data"])
+    return _price_cache["models"]
+
+def _standard(model_id: str) -> bool:
+    """Ordinary synchronous chat model: no ':batch'-style variant (':free' is the one variant kept)."""
+    return ":" not in model_id or model_id.endswith(":free")
+
+def _priced(m: dict, needed: int, reply: int) -> dict | None:
+    """One OpenRouter entry as {id, index, cost, context}, or None if it has no usable price, quality index or standard id."""
+    try:
+        pp, cp = float(m["pricing"]["prompt"]), float(m["pricing"]["completion"])
+        index = m["benchmarks"]["artificial_analysis"]["intelligence_index"]
+        ctx = int(m["context_length"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if pp < 0 or cp < 0 or not isinstance(index, (int, float)) or not _standard(m["id"]):  # negative price = router
+        return None
+    return {"id": m["id"], "index": index, "context": ctx, "cost": round(1000 * ((needed - reply) * pp + reply * cp), 4)}
+
+def paid_picks(provider_models: list[str], list_error: str | None, openrouter: bool, needed: int, reply: int) -> dict:
+    out = {"mode": "paid", "tokens_needed": needed, "reply_tokens": reply, "picks": [], "elsewhere": None, "hint": None}
+    if list_error:
+        return {**out, "hint": list_error}
+    try:
+        catalog = [m for m in _price_list() if isinstance(m, dict) and m.get("id")]
+    except (requests.RequestException, ValueError, KeyError, TypeError):
+        return {**out, "hint": "Could not download the price list from OpenRouter. Check your internet connection and try again."}
+    by_id = {m["id"]: m for m in catalog}
+    by_name = {m["id"].split("/", 1)[-1]: m for m in reversed(catalog)}
+    offered = {m["id"]: name for name in provider_models if _standard(name) and (m := by_id.get(name) if openrouter else by_name.get(name))}
+    priced = [p for m in catalog if (p := _priced(m, needed, reply)) and p["context"] >= needed]
+    mine = [p for p in priced if p["id"] in offered]
+    if not mine:
+        return {**out, "hint": "None of this provider's models are in OpenRouter's price list with a quality score, so there is nothing to compare. Type a model name yourself."}
+    good = [p for p in mine if p["index"] >= PAID_QUALITY_FLOOR]
+    value = [p for p in good if p["cost"] > 0]
+    rules = [("Best value", value, lambda p: (p["index"] / p["cost"], p["index"])),
+             ("Cheapest good enough", good, lambda p: (-p["cost"], p["index"])),
+             ("Best quality", mine, lambda p: (p["index"], -p["cost"]))]
+    taken = set()
+    for label, pool, key in rules:
+        best = next(iter(sorted((p for p in pool if p["id"] not in taken), key=key, reverse=True)), None)
+        if best:
+            taken.add(best["id"])
+            out["picks"].append({"label": label, "model": offered[best["id"]], "cost_per_1000": best["cost"], "quality": best["index"], "context": best["context"]})
+    top = next((p for p in out["picks"] if p["label"] == "Best value"), None)
+    if top:
+        rivals = [p for p in priced if p["id"] not in offered and p["index"] >= top["quality"] and p["cost"] <= top["cost_per_1000"] / 2]
+        if rivals:
+            c = min(rivals, key=lambda p: (p["cost"], -p["index"]))
+            out["elsewhere"] = {"model": c["id"], "cost_per_1000": c["cost"], "quality": c["index"]}
+    return out

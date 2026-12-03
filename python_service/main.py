@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field, field_validator
 from pypdf import PdfReader
 import requests
 
-from llm import DEFAULT_TIMEOUT_S, complete_json, list_models, load_llm_client, log_if_timeout, model_context
+from llm import DEFAULT_TIMEOUT_S, _provider_base, complete_json, list_models, load_llm_client, log_if_timeout, model_context
 from prompts import CV_ORGANIZER, evaluation_prompt, scoring_prefs
 import geo
 import model_chooser
@@ -614,7 +614,10 @@ def api_home() -> dict:
 @app.get("/api/models")
 def api_models() -> dict:
     models, error = list_models()
-    return {"models": models, "error": error}
+    out = {"models": models, "error": error}
+    if error and _provider_base(os.environ)[0] == "ollama":
+        out["hint"] = "ollama_missing"
+    return out
 
 
 @app.get("/api/config")

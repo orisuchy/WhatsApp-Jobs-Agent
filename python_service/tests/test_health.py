@@ -51,3 +51,16 @@ def test_status_is_stale_when_node_stops_pushing(monkeypatch):
         assert s["status"] == "ready" and s["last_message"] == "2026-12-03T10:00:00Z"
         monkeypatch.setattr(main, "last_push", time.time() - main.NODE_STALE_S - 1)
         assert c.get("/api/status").json()["status"] == "stale"
+
+
+def test_models_hints_when_ollama_is_missing(monkeypatch):
+    err = ([], "Couldn't list models: refused")
+    with TestClient(main.app) as c:
+        monkeypatch.setattr(main, "list_models", lambda: err)
+        monkeypatch.setenv("LLM_PROVIDER", "ollama")
+        assert c.get("/api/models").json()["hint"] == "ollama_missing"
+        monkeypatch.setenv("LLM_PROVIDER", "openai")
+        assert "hint" not in c.get("/api/models").json()
+        monkeypatch.setenv("LLM_PROVIDER", "ollama")
+        monkeypatch.setattr(main, "list_models", lambda: (["m"], None))
+        assert "hint" not in c.get("/api/models").json()

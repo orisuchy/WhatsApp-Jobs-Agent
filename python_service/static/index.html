@@ -456,7 +456,7 @@ function buildForm() {
         field('HOME_LOCATION', 'Home', 'A city or area is enough.', { placeholder: 'e.g. Modiin, Israel' }),
         field('MAX_DISTANCE_KM', 'Maximum distance (km)', 'Leave empty to only show distances, never reject.', { placeholder: 'e.g. 30', numeric: true })),
       h('p', { className: 'muted', id: 'homefound', dir: 'auto' })),
-    card('sec-llm', 'AI model', h('div', { className: 'ctxhost' }), h('div', { className: 'grid2' },
+    card('sec-llm', 'AI model', h('div', { id: 'ollamahint' }), h('div', { className: 'ctxhost' }), h('div', { className: 'grid2' },
       field('LLM_PROVIDER', 'Provider', 'Ollama runs on your computer; nothing leaves it.', { options: [['ollama', 'Ollama (local)'], ['openai', 'OpenAI-compatible API']] }),
       field('LLM_MODEL', 'Model', 'Pick a suggestion or type any model name.', { list: 'models' }),
       field('LLM_BASE_URL', 'Server address', 'Leave empty for the default local Ollama.', { placeholder: 'http://host.docker.internal:11434' }),
@@ -546,6 +546,10 @@ async function loadAi() {
   renderCtx();
   const m = await api('/api/models').catch(() => null), dl = $('models');
   if (dl) dl.replaceChildren(...(m?.models || []).map((value) => h('option', { value })));
+  const oh = $('ollamahint');
+  if (oh) oh.replaceChildren(...(m?.hint === 'ollama_missing' ? [h('p', { className: 'ctx warn', role: 'status' }, h('span', {},
+    'Ollama isn’t running on this computer. Download it from ', h('a', { href: 'https://ollama.com/download', target: '_blank', rel: 'noopener', textContent: 'ollama.com/download' }),
+    ', or choose a cloud provider and paste its API key.'))] : []));
 }
 function renderCtx() {
   const c = ctx, problem = c && (c.error || c.status === 'tight' || c.status === 'too_big');

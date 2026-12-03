@@ -6,7 +6,9 @@ const path = require('node:path');
 const lib = require('./lib');
 
 const root = path.join(__dirname, '..');
-// Packaged paths (ticket 05): resourcesPath/{backend,chrome,node_service}.
+// fetch-chrome.js records the per-OS executable path (relative) next to the download
+const chromeExe = (dir) => path.join(dir, fs.readFileSync(path.join(dir, 'executable.txt'), 'utf8').trim());
+
 function resources() {
   if (!app.isPackaged) {
     return {
@@ -20,7 +22,8 @@ function resources() {
   return {
     backend: [path.join(r, 'backend', exe), [], path.join(r, 'backend')],
     agent: path.join(r, 'node_service', 'whatsapp-agent.js'),
-    chrome: process.env.CHROME_PATH || path.join(r, 'chrome'), // ponytail: ticket 05 resolves the exact executable
+    chrome: process.env.CHROME_PATH || chromeExe(path.join(r, 'chrome')),
+    llmfit: path.join(r, 'llmfit', process.platform === 'win32' ? 'llmfit.exe' : 'llmfit'),
   };
 }
 
@@ -92,7 +95,7 @@ if (!app.requestSingleInstanceLock()) {
     const [cmd, args, cwd] = res.backend;
     const backendLog = logTo(path.join(logDir, 'backend.log'));
     supervise(() => spawn(cmd, args, {
-      cwd, env: lib.backendEnv(process.env, { port, dataDir }), stdio: ['ignore', backendLog, backendLog],
+      cwd, env: { ...lib.backendEnv(process.env, { port, dataDir }), ...(res.llmfit && { LLMFIT_BIN: res.llmfit }) }, stdio: ['ignore', backendLog, backendLog],
     }));
 
     if (!(await waitForBackend(port))) { win.loadURL(lib.startupFailurePage(logDir)); return; }

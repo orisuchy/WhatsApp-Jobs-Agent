@@ -2,13 +2,69 @@
   "name": "job-agent-desktop",
   "version": "0.1.0",
   "private": true,
+  "description": "Job Agent desktop app",
+  "author": "Ori Suchy",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node --test"
+    "test": "node --test",
+    "build:backend": "pyinstaller backend.spec --noconfirm --distpath build/backend-dist --workpath build/pyi",
+    "fetch-chrome": "node scripts/fetch-chrome.js && node scripts/fetch-llmfit.js",
+    "dist": "electron-builder --publish never"
   },
   "devDependencies": {
     "electron": "^33.0.0",
     "electron-builder": "^25.0.0"
+  },
+  "build": {
+    "appId": "com.orisuchy.jobagent",
+    "productName": "Job Agent",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "lib.js",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "build/backend-dist/backend",
+        "to": "backend"
+      },
+      {
+        "from": "build/chrome",
+        "to": "chrome"
+      },
+      {
+        "from": "build/llmfit",
+        "to": "llmfit"
+      },
+      {
+        "from": "../node_service/whatsapp-agent.js",
+        "to": "node_service/whatsapp-agent.js"
+      },
+      {
+        "from": "../node_service/logger.js",
+        "to": "node_service/logger.js"
+      },
+      {
+        "from": "../node_service/package.json",
+        "to": "node_service/package.json"
+      },
+      {
+        "from": "../node_service/node_modules",
+        "to": "node_service/node_modules"
+      }
+    ],
+    "afterPack": "scripts/after-pack.js",
+    "mac": {
+      "target": "dmg",
+      "identity": null,
+      "category": "public.app-category.productivity"
+    },
+    "win": {
+      "target": "nsis"
+    }
   }
 }

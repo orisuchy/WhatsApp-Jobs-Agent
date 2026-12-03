@@ -368,6 +368,12 @@ still fails, see the WhatsApp update note further down.
 **WhatsApp shows as disconnected.**
 Click **Reconnect WhatsApp**. If you logged out from your phone, a new QR code appears; scan it again.
 
+**It says Connected, but nothing has arrived for a long time.**
+Look at the **WhatsApp:** line on the Dashboard: it shows when the last message arrived. After
+your computer sleeps, the WhatsApp page inside Job Agent can freeze. Job Agent checks it every
+minute and restarts it by itself; you can also click **Reconnect WhatsApp** next to that line.
+No QR code is needed again.
+
 **I'm not getting any matches.**
 - Check that your groups are ticked and **Save settings** was clicked.
 - Check that your CV or job description is on the **Profile** tab.
@@ -379,6 +385,9 @@ Raise the **Minimum score**, tick more **Automatic rejects**, add notes under **
 that matters to you**, or try a stronger AI model.
 
 **"Ollama unreachable" or the AI doesn't answer.**
+Click **Check AI** on the Dashboard. It sends the AI a one-word question and tells you whether it
+answered, how long it took, or what went wrong. "Busy with a job posting" means it is working;
+if that lasts many minutes, quit and reopen the Ollama app.
 Make sure the Ollama app is open and you downloaded the model (`ollama pull gemma4:e2b`). The
 model name in **Settings → AI model** must match exactly. On Linux, Ollama must accept outside
 connections: start it with `OLLAMA_HOST=0.0.0.0 ollama serve`.

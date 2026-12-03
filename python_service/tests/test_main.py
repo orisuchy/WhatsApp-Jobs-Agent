@@ -254,7 +254,7 @@ def test_ui_state_push_and_read():
     with TestClient(main.app) as c:
         state = {"status": "qr", "qr": "QR", "groups": [{"name": "G", "jid": "g@g.us"}]}
         assert c.post("/state", json=state).status_code == 200
-        assert c.get("/api/status").json() == {**state, "me": None}
+        assert c.get("/api/status").json() == {**state, "me": None, "last_message": None}
 
 
 def test_api_jobs_newest_first_and_page_served(monkeypatch, tmp_path):

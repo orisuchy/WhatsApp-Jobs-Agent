@@ -146,6 +146,10 @@
       </div>
     </div>
     <div class="card" id="setup" hidden></div>
+    <div class="card" id="health">
+      <div class="row"><b>WhatsApp:</b><span id="lastmsg" class="muted" role="status"></span><button id="reconnect2" type="button" class="link">Reconnect WhatsApp</button></div>
+      <div class="row"><b>AI:</b><button id="aicheck" type="button">Check AI</button><span id="airesult" role="status" dir="auto"></span></div>
+    </div>
     <div class="card">
       <div class="row"><h2>Matched jobs</h2><span id="jobcount" class="muted"></span><a href="/api/jobs.csv" download="job-matches.csv">Export CSV</a></div>
       <div class="row filters">
@@ -556,13 +560,14 @@ function renderCtx() {
 }
 
 // --- Status, QR, setup checklist ------------------------------------------------
-const PILL = { initializing: ['Connecting…', ''], qr: ['Scan QR', 'warn'], ready: ['Connected', 'ok'], disconnected: ['Disconnected', 'bad'], auth_failure: ['Auth failed', 'bad'], unreachable: ['Unreachable', 'bad'] };
+const PILL = { initializing: ['Connecting…', ''], qr: ['Scan QR', 'warn'], ready: ['Connected', 'ok'], disconnected: ['Disconnected', 'bad'], auth_failure: ['Auth failed', 'bad'], unreachable: ['Unreachable', 'bad'], stale: ['Not responding', 'bad'] };
 const CONN = {
   initializing: 'Starting WhatsApp… this can take a minute.',
   disconnected: 'WhatsApp disconnected. Reconnecting automatically; if a QR code appears here, scan it.',
   auth_failure: 'WhatsApp rejected the saved login. Click Reconnect, then scan the new QR code here.',
   noqr: 'The QR code cannot be drawn because its library did not load. Check your internet connection and reload this page.',
   unreachable: 'Cannot reach Job Agent. Is it still running? Retrying every few seconds…',
+  stale: 'The WhatsApp part of Job Agent stopped responding. It usually restarts by itself within a few minutes; if not, click Reconnect WhatsApp.',
 };
 let status = 'initializing', lastQr = null, fails = 0, profile = null;
 function showStatus(s) {
@@ -572,7 +577,7 @@ function showStatus(s) {
   const msg = s === 'qr' && !window.QRCode ? CONN.noqr : CONN[s];
   $('conn').hidden = s === 'ready'; $('qrbox').hidden = s !== 'qr' || !!msg;
   $('connmsg').textContent = msg || ''; $('connmsg').hidden = !msg;
-  $('reconnect').hidden = !['disconnected', 'auth_failure'].includes(s);
+  $('reconnect').hidden = !['disconnected', 'auth_failure', 'stale'].includes(s);
   renderSetup();
 }
 function showQr(qr) {
@@ -600,11 +605,25 @@ function renderSetup() {
       : h('p', { className: 'muted', textContent: `Watching ${nSrc} group${nSrc > 1 ? 's' : ''} · matching against ${MODES[profile.mode]} · minimum score ${base.MATCH_THRESHOLD || 70} · sending to ${outs.map((o) => OUTPUTS[o][0]).join(', ')}` }));
 }
 
-$('reconnect').onclick = async () => {
-  $('reconnect').disabled = true;
+$('reconnect').onclick = $('reconnect2').onclick = async (e) => {
+  const b = e.currentTarget; b.disabled = true;
   try { await api('/api/whatsapp/restart', { method: 'POST' }); toast('Reconnecting… a new QR code or "Connected" appears within a minute.'); showStatus('initializing'); }
-  catch (e) { toast('Could not reconnect: ' + e.message, 'bad'); }
-  $('reconnect').disabled = false;
+  catch (err) { toast('Could not reconnect: ' + err.message, 'bad'); }
+  b.disabled = false;
+};
+let lastMsg = null;
+function showLastMsg() {  // a "Connected" WhatsApp that has received nothing for hours is the silent-stall symptom
+  $('lastmsg').textContent = lastMsg ? `last message received ${rel(lastMsg)}` : status === 'ready' ? 'no messages received since it started' : '';
+}
+$('aicheck').onclick = async () => {
+  const b = $('aicheck'), r = $('airesult');
+  b.disabled = true; r.className = 'muted'; r.textContent = 'Checking… a local model can take a minute to load.';
+  try {
+    const c = await api('/api/ai/check', { method: 'POST' });
+    r.className = c.ok ? '' : 'err';
+    r.textContent = c.ok ? `✓ ${c.model} answered in ${c.seconds} s.` : `${c.model ? c.model + ': ' : ''}${c.error}`;
+  } catch (e) { r.className = 'err'; r.textContent = 'Could not check: ' + e.message; }
+  b.disabled = false;
 };
 
 // --- Matched jobs -------------------------------------------------------------
@@ -763,7 +782,7 @@ $('jdsave').onclick = async () => {
 async function tick() {
   try {
     const s = await api('/api/status');
-    fails = 0; showStatus(s.status); showQr(s.qr);
+    fails = 0; showStatus(s.status); showQr(s.qr); lastMsg = s.last_message; showLastMsg();
     const sig = (s.me || '') + '\n' + s.groups.map((g) => g.jid + '\t' + g.name).sort().join('\n');  // order-insensitive: a reshuffled list must not re-sort the pickers
     if (sig !== groupSig) { groupSig = sig; groups = s.groups; me = s.me; for (const p of pickers) p.reorder(); }
     if (!base) await loadSettings();

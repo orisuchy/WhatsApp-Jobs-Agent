@@ -216,6 +216,7 @@ JD_TEXT = ""
 llm_client = load_llm_client()
 
 llm_lock = Lock()  # one LLM call at a time
+analysis_started = None  # time.time() of the posting being analysed now, for the AI check
 
 
 class JobPosting(BaseModel):
@@ -335,8 +336,13 @@ def analyze(posting: JobPosting) -> dict:
     if profile_mode(CV_TEXT, JD_TEXT) == "none":
         return {"odds": 0, "forward": False}
     fetched_data, company_name = extract_fetched_data(posting.text)
+    global analysis_started
     with llm_lock:
-        result = analyze_job_posting(posting.text, fetched_data, CV_TEXT, llm_client, company_name, JD_TEXT)
+        analysis_started = time.time()
+        try:
+            result = analyze_job_posting(posting.text, fetched_data, CV_TEXT, llm_client, company_name, JD_TEXT)
+        finally:
+            analysis_started = None
     if result.get("odds", 0) >= outputs.match_threshold():  # only would-be matches: keeps geocoding traffic tiny
         result = geo.apply_distance(result, os.environ, DATA_DIR)
     return outputs.process_match(result, posting.text, posting.group, DATA_DIR, OUTPUT_LANGUAGE)
@@ -344,7 +350,9 @@ def analyze(posting: JobPosting) -> dict:
 
 # --- Web UI -----------------------------------------------------------------
 # Node pushes its WhatsApp state here; kept in memory only.
-ui_state = {"status": "initializing", "qr": None, "groups": [], "me": None}
+ui_state = {"status": "initializing", "qr": None, "groups": [], "me": None, "last_message": None}
+last_push = time.time()
+NODE_STALE_S = 60  # Node pushes every 10 s; this long without one means it is hung or gone
 restart_requested = False
 refresh_groups_requested = False
 
@@ -353,12 +361,14 @@ class UiState(BaseModel):
     qr: str | None = None
     groups: list[dict] = []
     me: str | None = None  # the user's own chat id, so matches can go to "message yourself"
+    last_message: str | None = None  # ISO time of the last WhatsApp message Node received (any chat)
 
 @app.post("/state")
 def push_state(state: UiState) -> dict:
     """Node pushes its state here (at least every 10 s) and picks up a pending restart request."""
-    global restart_requested, refresh_groups_requested
+    global restart_requested, refresh_groups_requested, last_push
     ui_state.update(state.model_dump())
+    last_push = time.time()
     restart, restart_requested = restart_requested, False
     refresh, refresh_groups_requested = refresh_groups_requested and state.status == "ready", refresh_groups_requested and state.status != "ready"
     messages = []
@@ -385,7 +395,27 @@ def whatsapp_restart() -> dict:
 
 @app.get("/api/status")
 def api_status() -> dict:
+    if time.time() - last_push > NODE_STALE_S:
+        return {**ui_state, "status": "stale"}
     return ui_state
+
+@app.post("/api/ai/check")
+def ai_check() -> dict:
+    """Sends the model a tiny prompt through the same client the analysis uses. Plain def: runs in a thread."""
+    model = getattr(llm_client, "model", "")
+    if not llm_lock.acquire(timeout=5):
+        busy = f" for {int(time.time() - analysis_started)} s" if analysis_started else ""
+        return {"ok": False, "busy": True, "model": model,
+                "error": f"The AI is busy with a job posting{busy}. Try again in a minute; if this keeps going for many minutes, restart the AI (Ollama)."}
+    try:
+        start = time.time()
+        reply = llm_client.complete([{"role": "user", "content": "Reply with the single word OK."}])
+        return {"ok": True, "model": model, "seconds": round(time.time() - start, 1), "reply": (reply or "").strip()[:40]}
+    except Exception as e:
+        logger.warning("AI check failed: %s", e)
+        return {"ok": False, "model": model, "error": str(e)[:300] or type(e).__name__}
+    finally:
+        llm_lock.release()
 
 @app.get("/api/jobs")
 def api_jobs(request: Request):

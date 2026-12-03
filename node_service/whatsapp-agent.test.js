@@ -186,7 +186,7 @@ test('pushes qr then ready state (with groups) to Python', async (t) => {
   client.emit('ready');
   await new Promise((r) => setTimeout(r, 20));
 
-  assert.deepEqual(bodies[0], { status: 'qr', qr: 'QR-STRING', groups: [], me: null });
+  assert.deepEqual(bodies[0], { status: 'qr', qr: 'QR-STRING', groups: [], me: null, last_message: null });
   assert.equal(bodies[1].status, 'ready');
   assert.equal(bodies[1].qr, null);
   assert.deepEqual(bodies.at(-1).groups, [{ name: 'G1', jid: 'g1@g.us' }]);
@@ -369,4 +369,31 @@ test('a digest is analyzed and forwarded job by job', async (t) => {
   assert.equal(postMock.mock.callCount(), 3);
   assert.equal(sent.length, 1);
   assert.ok(sent[0].text.includes('AI ארגוניות') && !sent[0].text.includes('COBOL'));
+});
+
+test('watchdog restarts when the WhatsApp page does not answer, and only then', async (t) => {
+  const agent = require('./whatsapp-agent');
+  const exits = [];
+  agent.setExit((code) => exits.push(code));
+  t.after(() => agent.setExit((code) => process.exit(code)));
+  t.mock.method(axios, 'post', async () => ({ data: {} }));
+  await agent.pushState({ status: 'ready' });
+  await agent.watchdog({ getState: async () => 'CONNECTED' }, 50);
+  assert.deepEqual(exits, []);
+  await agent.watchdog({ getState: () => new Promise(() => {}) }, 50); // frozen page
+  assert.deepEqual(exits, [1]);
+});
+
+test('watchdog restarts after repeated not-connected states', async (t) => {
+  const agent = require('./whatsapp-agent');
+  const exits = [];
+  agent.setExit((code) => exits.push(code));
+  t.after(() => agent.setExit((code) => process.exit(code)));
+  t.mock.method(axios, 'post', async () => ({ data: {} }));
+  const client = { getState: async () => 'TIMEOUT' };
+  for (let i = 0; i < 3; i++) {
+    await agent.pushState({ status: 'ready' });
+    await agent.watchdog(client, 50);
+  }
+  assert.deepEqual(exits, [1]);
 });

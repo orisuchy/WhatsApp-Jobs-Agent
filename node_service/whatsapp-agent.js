@@ -109,7 +109,7 @@ async function getConfig() {
   return configCache.value;
 }
 
-const uiState = { status: 'initializing', qr: null, groups: [], me: null };
+const uiState = { status: 'initializing', qr: null, groups: [], me: null, last_message: null };
 let exitProcess = (code) => process.exit(code);  // swapped in tests
 
 // Push our state to Python for the web UI; never let a UI failure affect the agent.
@@ -237,6 +237,35 @@ function clientOptions(webVersion = process.env.WWEBJS_WEB_VERSION) {
   return opts;
 }
 
+// whatsapp-web.js doesn't notice when the WhatsApp page inside Chromium freezes (seen after the computer slept):
+// status stays "ready" but no messages arrive. Every minute ask the page something; if it doesn't answer, or isn't
+// connected several times in a row, exit and let Docker (restart: unless-stopped) start a fresh client.
+const WATCHDOG_MS = 60000;
+const PROBE_TIMEOUT_MS = 30000;
+const MAX_NOT_CONNECTED = 3;
+let notConnected = 0;
+async function watchdog(client, timeoutMs = PROBE_TIMEOUT_MS) {
+  if (uiState.status !== 'ready') return;
+  let timer;
+  try {
+    const state = await Promise.race([
+      client.getState(),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`no answer in ${timeoutMs / 1000} s`)), timeoutMs); }),
+    ]);
+    notConnected = state === 'CONNECTED' ? 0 : notConnected + 1;
+    if (notConnected === 0) return;
+    log_info(`WhatsApp state is ${state} (${notConnected}/${MAX_NOT_CONNECTED})`);
+    if (notConnected < MAX_NOT_CONNECTED) return;
+  } catch (err) {
+    log_error(`WhatsApp page not responding (${err.message}).`);
+  } finally {
+    clearTimeout(timer);
+  }
+  log_error('Restarting the WhatsApp client.');
+  await pushState({ status: 'disconnected', qr: null });
+  exitProcess(1);
+}
+
 function createClient() {
   return new Client(clientOptions());
 }
@@ -253,6 +282,7 @@ function start() {
   registerStateEvents(client);
   pushState({ status: 'initializing', qr: null }); // clears stale UI state after a Node restart
   setInterval(() => pushState({}), 10000); // re-sync the UI after a Python restart; also picks up restart requests
+  setInterval(() => watchdog(client), WATCHDOG_MS);
 
   client.on('qr', (qr) => {
     log_info('QR code received, scan to authenticate');
@@ -282,6 +312,7 @@ function start() {
   });
 
   client.on('message', (message) => {
+    uiState.last_message = new Date().toISOString(); // sent with the next state push; shown on the dashboard
     handleIncomingMessage(client, message).catch((err) => {
       log_error('Unhandled error in message handler: ' + err);
     });
@@ -305,6 +336,7 @@ module.exports = {
   registerStateEvents,
   clientOptions,
   setExit: (fn) => { exitProcess = fn; },
+  watchdog,
 };
 
 if (require.main === module) {

@@ -15,8 +15,24 @@ only the jobs that fit, with a score and a one-line reason.
 
 ---
 
+## Download
+
+The easiest way: download the app. No Docker, no Terminal.
+
+1. Go to the [Releases page](https://github.com/orisuchy/WhatsApp-Jobs-Agent/releases/latest) and download the file for your computer: the `.dmg` for a Mac, the `.exe` for Windows.
+2. Install it and open it. Your computer may warn you, because the app is not signed. This is normal:
+   - **Mac:** right-click the app and choose **Open**, then **Open** again. If that does not work, open **System Settings → Privacy & Security** and click **Open Anyway**.
+   - **Windows:** click **More info**, then **Run anyway**.
+3. Pick an AI: install [Ollama](https://ollama.com) (free, private), or paste a key from a paid AI service.
+4. Scan the QR code with WhatsApp on your phone, tick your groups and upload your CV.
+
+Want to run it from source with Docker instead? See [Run from source](#run-from-source) below.
+
+---
+
 ## Contents
 
+0. [Download](#download)
 1. [What you need](#what-you-need)
 2. [Install (one time, about 20 minutes)](#install-one-time-about-20-minutes)
 3. [First-time setup in the web page](#first-time-setup-in-the-web-page)
@@ -30,7 +46,11 @@ only the jobs that fit, with a score and a one-line reason.
 
 ---
 
-## What you need
+## Run from source
+
+The rest of this page covers running Job Agent with Docker.
+
+### What you need
 
 - **A computer** (Mac, Windows or Linux) that is on while you want jobs checked. Jobs posted while
   it is off are not read later.

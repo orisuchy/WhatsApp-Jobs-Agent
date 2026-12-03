@@ -1,0 +1,58 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-14, target: --mac --arm64 }
+          - { os: macos-15-intel, target: --mac --x64 }
+          - { os: windows-latest, target: --win --x64 }
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { shell: bash } }
+    env:
+      PUPPETEER_SKIP_CHROMIUM_DOWNLOAD: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: pip install -r python_service/requirements.txt pyinstaller
+      - run: npm ci --omit=dev
+        working-directory: node_service
+      - run: npm ci
+        working-directory: desktop
+      - run: npm run build:backend && npm run fetch-chrome
+        working-directory: desktop
+      # The version comes from the tag (v1.2.3 -> 1.2.3).
+      - run: npx electron-builder ${{ matrix.target }} --publish never -c.extraMetadata.version="${GITHUB_REF_NAME#v}"
+        working-directory: desktop
+      # Check what users actually download: the unpacked .app / win-unpacked.
+      - run: node scripts/check-bundle.js dist
+        working-directory: desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers-${{ matrix.os }}
+          path: |
+            desktop/dist/*.dmg
+            desktop/dist/*.exe
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: installers, merge-multiple: true }
+      # One job creates the release, so the three builds can't race.
+      - run: gh release create "$GITHUB_REF_NAME" installers/* --draft --title "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

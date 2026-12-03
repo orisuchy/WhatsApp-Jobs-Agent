@@ -1,0 +1,25 @@
+README.md
+  s_d83a9fdfa67b4f::t_cae398fdd25a3e 18-32,35,49-53
+.github/workflows/release.yml
+  s_d83a9fdfa67b4f::t_cae398fdd25a3e 38
+  s_d83a9fdfa67b4f::t_bd7b5a8ab0deea 1-37,39-40,52
+  s_d83a9fdfa67b4f::t_ec3cba4be1a0a5 41-51,53-58
+desktop/package.json
+  s_d83a9fdfa67b4f::t_bd7b5a8ab0deea 23-24,69-70
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "364a2f95f477b5c84e195c70d7d579f72d329ea6",
+  "prompts": {},
+  "sessions": {
+    "s_d83a9fdfa67b4f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e3b7e7b4-68a1-4e40-a6cf-07a0d94159e7",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Ori Suchy <orisuchy@gmail.com>"
+    }
+  }
+}

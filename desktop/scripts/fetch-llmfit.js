@@ -23,7 +23,9 @@ const get = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error(
   if (crypto.createHash('sha256').update(archive).digest('hex') !== want) throw new Error('llmfit checksum mismatch');
   const file = path.join(out, `${name}.${ext}`);
   fs.writeFileSync(file, archive);
-  execFileSync('tar', ['-xf', file, '-C', out]); // bsdtar (macOS, Windows 10+) reads both formats
+  // bsdtar reads both formats; on Windows name it explicitly, Git Bash's GNU tar comes first on PATH and can't read zip
+  const tar = process.platform === 'win32' ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
+  execFileSync(tar, ['-xf', file, '-C', out]);
   const bin = fs.readdirSync(out, { recursive: true }).find((f) => path.basename(f) === exe);
   if (!bin) throw new Error('llmfit binary not found in archive');
   fs.renameSync(path.join(out, bin), path.join(out, exe));

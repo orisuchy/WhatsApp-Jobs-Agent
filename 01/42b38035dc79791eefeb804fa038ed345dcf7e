@@ -1,0 +1,28 @@
+python_service/desktop_entry.py
+  s_2113a5a3105eba::t_0d5d156ed3dfec 1-18
+python_service/tests/test_desktop_entry.py
+  s_2113a5a3105eba::t_4d98983f117ea7 1-10
+  s_2113a5a3105eba::t_b97547d3ae6e96 11-13
+  s_2113a5a3105eba::t_8c33e5bc6181dc 14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0142b38035dc79791eefeb804fa038ed345dcf7e",
+  "prompts": {},
+  "humans": {
+    "h_0890608decf2a3": {
+      "author": "Ori Suchy <orisuchy@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_2113a5a3105eba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5242236d-0b4b-4e22-90df-42858c77315f",
+        "model": "claude-haiku-5-5"
+      },
+      "human_author": "Ori Suchy <orisuchy@gmail.com>"
+    }
+  }
+}

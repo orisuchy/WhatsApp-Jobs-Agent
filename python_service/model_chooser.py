@@ -64,6 +64,7 @@ def valid_manual(ram_gb: float, gpu_gb: float | None) -> bool:
 
 
 def manual_picks(ram_gb: float, gpu_gb: float | None, unified: bool, num_ctx: int, needed: int, reply: int, timeout_s: float, installed: list[str]) -> dict:
+    gpu_gb = ram_gb if unified and not gpu_gb else gpu_gb  # a Mac's memory is both
     try:
         data = _llmfit_binary(ram_gb, gpu_gb, num_ctx)
         rows = data["models"]
@@ -116,7 +117,7 @@ def _price_list() -> list[dict]:
 def _norm(model_id: str) -> str:
     """Spelling-proof form of a model id: no vendor/'models/' prefix, no date stamp, '.' and '-' alike, lower case."""
     tail = model_id.lower().rsplit("/", 1)[-1].replace(".", "-")
-    return re.sub(r"-(\d{8}|\d{4}-\d{2}-\d{2}|\d{4})$", "", tail)
+    return re.sub(r"-(\d{8}|\d{4}-\d{2}-\d{2})$", "", tail)
 
 def _standard(model_id: str) -> bool:
     """Ordinary synchronous chat model: no ':batch'-style variant (':free' is the one variant kept)."""

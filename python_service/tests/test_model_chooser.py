@@ -279,3 +279,13 @@ def test_computer_type_sends_the_right_numbers(manual, monkeypatch, q, seen, uni
     monkeypatch.delenv("LLM_NUM_CTX", raising=False)
     r = manual(q).json()
     assert manual.seen == [seen] and r["hardware"]["unified"] is unified
+
+
+def test_mac_without_gpu_number_still_passes_ram_as_gpu_memory(manual, monkeypatch):
+    monkeypatch.delenv("LLM_NUM_CTX", raising=False)
+    manual("?ram_gb=36&unified=true")
+    assert manual.seen == [(36.0, 36.0, 16384)]
+
+
+def test_different_version_stamps_stay_different_models(paid):
+    assert paid([orm("a/gpt-x-0613", 60)], ["gpt-x-1106"])["picks"] == []

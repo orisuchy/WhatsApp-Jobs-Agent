@@ -492,8 +492,8 @@ Useful keys not in the UI: `LLM_TIMEOUT_S` (default 170), `ANALYZE_TIMEOUT_MS` (
 must exceed the former), `LLM_THINK` (Ollama, default false), `WWEBJS_WEB_VERSION`, and
 `LIST_GROUPS=1` (`docker compose run --rm -e LIST_GROUPS=1 node-whatsapp` prints group names and
 JIDs, then exits). The keyword pre-filter is `JOB_KEYWORDS` in `node_service/whatsapp-agent.js`.
-`CHROME_PATH` and `WWEBJS_AUTH_DIR` are set by the desktop app (Chrome binary and session folder);
-leave them unset under Docker.
+`CHROME_PATH` and `WWEBJS_AUTH_DIR` are set by the desktop app (Chrome binary and session folder), and
+`PORT` sets the backend's loopback port (default 8000); leave them unset under Docker.
 
 whatsapp-web.js is installed from upstream commit `38eb45b2`, which fixes the November 2026
 WhatsApp Web break; switch back to the npm release once one includes it.

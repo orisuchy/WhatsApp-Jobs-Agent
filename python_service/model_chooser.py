@@ -29,16 +29,24 @@ def _is_installed(tag: str, installed: list[str]) -> bool:
     return tag in installed or (":" not in tag and f"{tag}:latest" in installed)
 
 
-def _pick_distinct(candidates: list[dict], rules: list[tuple[str, Callable]]) -> list[tuple[str, dict]]:
-    """Each rule's best model that no earlier rule already took."""
-    picks, taken = [], set()
-    for label, key in rules:
-        best = next((m for m in sorted(candidates, key=key, reverse=True) if m["ollama_name"] not in taken), None)
-        if best:
-            taken.add(best["ollama_name"])
-            picks.append((label, best))
-    return picks
-
+def _choose(rules: list[tuple[str, list[dict], Callable]], fill_pool: list[dict], fill_key: Callable, ident: str, n: int = 3) -> list[tuple[list[str], dict]]:
+    """Each label goes to the model that truly wins its rule. A model winning several rules appears once with all its labels
+    (in rule order); if fewer than n models result, the next best by fill_key are added as 'Also good'."""
+    groups: list[tuple[list[str], dict]] = []
+    for label, pool, key in rules:
+        if not pool:
+            continue
+        best = max(pool, key=key)
+        for labels, m in groups:
+            if m[ident] == best[ident]:
+                labels.append(label)
+                break
+        else:
+            groups.append(([label], best))
+    taken = {m[ident] for _, m in groups}
+    for m in sorted((m for m in fill_pool if m[ident] not in taken), key=fill_key, reverse=True)[:max(0, n - len(groups))]:
+        groups.append((["Also good"], m))
+    return groups
 
 def _llmfit_binary(ram_gb: float, gpu_gb: float | None, num_ctx: int) -> dict:
     """Run the bundled llmfit with the user's numbers. Arguments only, never a shell."""
@@ -80,16 +88,14 @@ def _picks(hardware: dict, rows: list[dict], needed: int, reply: int, timeout_s:
     usable = lambda m: all(isinstance(v, (int, float)) for v in (m.get("score"), (m.get("score_components") or {}).get("quality"), m.get("estimated_tps"), m.get("memory_required_gb"), m.get("memory_available_gb"))) and m["estimated_tps"] > 0
     candidates = [m for m in rows if m.get("ollama_name") and m.get("runnable", True) and m.get("fit_level") in ("perfect", "good") and usable(m)]
     above_floor = [m for m in candidates if m["score_components"]["quality"] >= QUALITY_FLOOR]
-    # distinct: assign in order Balanced, Best quality, Fastest; a collision takes the next best
-    picks = _pick_distinct(candidates, [("Balanced", lambda m: m["score"]), ("Best quality", lambda m: m["score_components"]["quality"])])
-    taken = {m["ollama_name"] for _, m in picks}
-    picks += _pick_distinct([m for m in above_floor if m["ollama_name"] not in taken], [("Fastest", lambda m: m["estimated_tps"])])
-    order = {"Best quality": 0, "Balanced": 1, "Fastest": 2}
+    quality = lambda m: m["score_components"]["quality"]
+    picks = _choose([("Best quality", candidates, quality), ("Balanced", candidates, lambda m: m["score"]), ("Fastest", above_floor, lambda m: m["estimated_tps"])],
+                    candidates, lambda m: m["score"], "ollama_name")
     out = []
-    for label, m in sorted(picks, key=lambda p: order[p[0]]):
+    for labels, m in picks:
         tps = m.get("estimated_tps") or 0
         seconds = round((reply + (needed - reply) / PREFILL_SPEEDUP) / tps, 1) if tps else None
-        out.append({"label": label, "tag": m["ollama_name"], "memory_needed_gb": m["memory_required_gb"], "memory_available_gb": m["memory_available_gb"],
+        out.append({"labels": labels, "tag": m["ollama_name"], "memory_needed_gb": m["memory_required_gb"], "memory_available_gb": m["memory_available_gb"],
                     "tokens_per_second": tps, "seconds_per_posting": seconds, "over_timeout": seconds is None or seconds > timeout_s,
                     "download_gb": m.get("disk_size_gb"), "installed": _is_installed(m["ollama_name"], installed)})
     return {"mode": "local", "tokens_needed": needed, "hardware": hardware, "picks": out,
@@ -97,7 +103,6 @@ def _picks(hardware: dict, rows: list[dict], needed: int, reply: int, timeout_s:
 
 
 # --- Paid picks: OpenRouter's public price list (no key, cached 24 h) ---
-ORDER = ["Best value", "Cheapest good enough", "Best quality"]
 _price_cache: dict = {"at": 0.0, "models": None}
 
 def _price_list() -> list[dict]:
@@ -140,17 +145,11 @@ def paid_picks(provider_models: list[str], list_error: str | None, openrouter: b
         return {**out, "hint": "None of this provider's models are in OpenRouter's price list with a quality score, so there is nothing to compare. Type a model name yourself."}
     good = [p for p in mine if p["index"] >= PAID_QUALITY_FLOOR]
     value = [p for p in good if p["cost"] > 0]
-    rules = [("Best value", value, lambda p: (p["index"] / p["cost"], p["index"])),
-             ("Cheapest good enough", good, lambda p: (-p["cost"], p["index"])),
-             ("Best quality", mine, lambda p: (p["index"], -p["cost"]))]  # distinct: a model already taken is skipped, so this can be the 2nd-best index
-    taken = set()
-    for label, pool, key in rules:
-        best = next(iter(sorted((p for p in pool if p["id"] not in taken), key=key, reverse=True)), None)
-        if best:
-            taken.add(best["id"])
-            out["picks"].append({"label": label, "model": offered[best["id"]], "cost_per_1000": round(best["cost"], 4), "quality": best["index"], "context": best["context"]})
-    out["picks"].sort(key=lambda p: ORDER.index(p["label"]))
-    top = next((p for p in out["picks"] if p["label"] == "Best value"), None)
+    ratio = lambda p: (p["index"] / p["cost"], p["index"])
+    picks = _choose([("Best value", value, ratio), ("Cheapest good enough", good, lambda p: (-p["cost"], p["index"])), ("Best quality", mine, lambda p: (p["index"], -p["cost"]))],
+                    value, ratio, "id")
+    out["picks"] = [{"labels": labels, "model": offered[p["id"]], "cost_per_1000": round(p["cost"], 4), "quality": p["index"], "context": p["context"]} for labels, p in picks]
+    top = next((p for p in out["picks"] if "Best value" in p["labels"]), None)
     if top:
         mine_names = {n.split("/", 1)[-1] for n in provider_models}  # same model under another vendor's id is still offered
         rivals = [p for p in priced if p["id"] not in offered and (openrouter or p["id"].split("/", 1)[-1] not in mine_names)

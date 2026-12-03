@@ -466,7 +466,8 @@ function buildForm() {
       h('div', { id: 'chooser' }),
       h('datalist', { id: 'models' })),
     card('sec-outputs', 'Where matches go', h('p', { className: 'err', 'data-err': 'OUTPUTS', role: 'alert' }), ...outs));
-  form.addEventListener('input', (e) => { const k = e.target.dataset.k; if (k) set(k, e.target.value.trim()); });
+  form.addEventListener('input', (e) => { const k = e.target.dataset.k; if (k) set(k, e.target.value.trim());
+    if (k === 'LLM_PROVIDER') $('chooser').replaceChildren(); });
   form.addEventListener('change', (e) => {
     if (e.target.dataset.reject) set('HARD_REJECTS', norm([...form.querySelectorAll('[data-reject]:checked')].map((c) => c.dataset.reject).join(',')) || 'none');
     if (e.target.dataset.out) set('OUTPUTS', [...form.querySelectorAll('[data-out]:checked')].map((c) => c.dataset.out).sort().join(','));
@@ -593,7 +594,7 @@ async function openChooser(next) {
   const hw = r.hardware;
   const head = [hw && `${manual ? 'Using' : 'Your computer:'} ${hw.name || 'unknown chip'}, ${hw.memory_gb} GB ${hw.unified ? 'shared' : 'graphics'} memory`, `about ${num(r.tokens_needed)} tokens needed per posting`].filter(Boolean).join(' · ');
   const cards = r.picks.map((p) => h('div', { className: 'pick' },
-    h('b', { textContent: p.label }), h('code', { textContent: p.tag }),
+    h('b', { textContent: p.labels.join(' · ') }), h('code', { textContent: p.tag }),
     h('small', { textContent: `Needs about ${p.memory_needed_gb} GB of ${p.memory_available_gb} GB available (estimate)` }),
     h('small', { textContent: `Speed: about ${p.tokens_per_second} tokens/s, about ${p.seconds_per_posting ?? '?'} s per posting (estimates)` }),
     p.over_timeout && h('small', { className: 'err', textContent: 'May be too slow: likely longer than your analysis timeout.' }),
@@ -601,7 +602,7 @@ async function openChooser(next) {
     !p.installed && h('small', {}, h('code', { textContent: 'ollama pull ' + p.tag }), ' ',
       h('button', { type: 'button', textContent: 'Copy', onclick: (e) => { navigator.clipboard?.writeText('ollama pull ' + p.tag); e.target.textContent = 'Copied'; } })),
     h('button', { type: 'button', textContent: 'Use this model', onclick: () => { const i = $('f-LLM_MODEL'); i.value = p.tag; set('LLM_MODEL', p.tag); } })));
-  wrap(h('b', { textContent: 'Model suggestions' }), h('small', { textContent: head }),
+  wrap(h('b', { textContent: 'Recommended models' }), h('small', { textContent: head }),
     r.hint && h('p', { textContent: r.hint }),
     !manual && !hw && h('p', {}, h('button', { type: 'button', textContent: 'Enter my computer\'s memory instead', onclick: () => openChooser({ mode: 'manual' }) })),
     cards.length > 0 && h('div', { className: 'picks' }, ...cards));
@@ -610,12 +611,12 @@ async function openChooser(next) {
 function paidPanel(r, wrap) {
   const money = (v) => '$' + (v < 0.01 && v > 0 ? v.toFixed(4) : v.toFixed(2));
   const cards = r.picks.map((p) => h('div', { className: 'pick' },
-    h('b', { textContent: p.label }), h('code', { textContent: p.model }),
+    h('b', { textContent: p.labels.join(' · ') }), h('code', { textContent: p.model }),
     h('small', { textContent: `About ${p.cost_per_1000 > 0 ? money(p.cost_per_1000) : 'free'} per 1,000 postings (estimate)` }),
     h('small', { textContent: `Quality score: ${p.quality} of 100 · Context: ${num(p.context)} tokens` }),
     h('button', { type: 'button', textContent: 'Use this model', onclick: () => { const i = $('f-LLM_MODEL'); i.value = p.model; set('LLM_MODEL', p.model); } })));
   const e = r.elsewhere;
-  wrap(h('b', { textContent: 'Model suggestions' }),
+  wrap(h('b', { textContent: 'Recommended models' }),
     h('small', { textContent: `Costs assume about ${num(r.tokens_needed)} tokens per posting, of which ${num(r.reply_tokens)} are the model's reply.` }),
     r.hint && h('p', { textContent: r.hint }),
     cards.length > 0 && h('div', { className: 'picks' }, ...cards),

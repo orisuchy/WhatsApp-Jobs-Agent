@@ -30,21 +30,25 @@ def chooser(monkeypatch):
 
 
 def by_label(r):
-    return {p["label"]: p for p in r["picks"]}
+    return {label: p for p in r["picks"] for label in p["labels"]}
+
+
+def labels(r):
+    return [p["labels"] for p in r["picks"]]
 
 
 def test_pick_rules_and_distinct(chooser):
     r = chooser([row("a:1", score=90, quality=75, tps=10), row("b:1", score=70, quality=95, tps=20), row("c:1", score=60, quality=72, tps=90), row("d:1", score=50, quality=40, tps=500)])
     p = by_label(r)
     assert (p["Balanced"]["tag"], p["Best quality"]["tag"], p["Fastest"]["tag"]) == ("a:1", "b:1", "c:1")  # d is fastest but under the quality floor
-    assert [x["label"] for x in r["picks"]] == ["Best quality", "Balanced", "Fastest"]
+    assert labels(r) == [["Best quality"], ["Balanced"], ["Fastest"]]
     assert r["hardware"]["name"] == "Apple M3 Pro" and r["hardware"]["memory_gb"] == 36.0
 
 
-def test_collision_takes_next_best_and_fewer_than_three(chooser):
-    r = chooser([row("a:1", score=90, quality=95, tps=50), row("b:1", score=80, quality=90, tps=40)])
-    p = by_label(r)
-    assert p["Balanced"]["tag"] == "a:1" and p["Best quality"]["tag"] == "b:1" and "Fastest" not in p
+def test_one_model_winning_several_rules_is_shown_once_and_the_rest_filled(chooser):
+    r = chooser([row("a:1", score=90, quality=95, tps=50), row("b:1", score=80, quality=90, tps=40), row("c:1", score=70, quality=10, tps=500)])
+    assert [(p["tag"], p["labels"]) for p in r["picks"]] == [("a:1", ["Best quality", "Balanced", "Fastest"]), ("b:1", ["Also good"]), ("c:1", ["Also good"])]
+    assert len(chooser([row("a:1", score=90, quality=95, tps=50), row("b:1", score=80)])["picks"]) == 2  # fewer than three exist
     assert chooser([])["picks"] == []
 
 
@@ -113,7 +117,7 @@ def test_manual_passes_numbers_and_returns_same_shape(manual, monkeypatch):
     monkeypatch.setitem(main.os.environ, "LLM_NUM_CTX", "8192")
     r = manual("?ram_gb=16&gpu_gb=8").json()
     assert manual.seen == [(16.0, 8.0, 8192)]
-    assert [p["label"] for p in r["picks"]] == ["Best quality", "Balanced"] and r["mode"] == "local" and r["tokens_needed"] > 0
+    assert [(p["tag"], p["labels"]) for p in r["picks"]] == [("b:1", ["Best quality"]), ("a:1", ["Balanced", "Fastest"])] and r["mode"] == "local" and r["tokens_needed"] > 0
     assert r["hardware"]["memory_gb"] == 8.0 and not r["hardware"]["unified"]
     assert manual("?ram_gb=16").json()["hardware"]["unified"] and manual.seen[-1][1] is None
 
@@ -185,10 +189,10 @@ def test_cost_arithmetic_and_figures(paid):
 def test_pick_rules_floor_free_and_distinct(paid):
     cat = [orm("a/big", 80, "0.00001", "0.00003"), orm("a/mid", 50, "0.000001", "0.000004"), orm("a/cheap", 35, "0.0000001", "0.0000004"),
            orm("a/dumb", 10, "0", "0"), orm("a/free", 40, "0", "0")]
-    p = {x["label"]: x["model"] for x in paid(cat, ["big", "mid", "cheap", "dumb", "free"])["picks"]}
+    p = {l: x["model"] for x in paid(cat, ["big", "mid", "cheap", "dumb", "free"])["picks"] for l in x["labels"]}
     assert p == {"Best value": "cheap", "Cheapest good enough": "free", "Best quality": "big"}  # free qualifies for cheapest; dumb is under the floor
     r = paid([orm("a/only", 60)], ["only"])
-    assert [x["label"] for x in r["picks"]] == ["Best value"]
+    assert labels(r) == [["Best value", "Cheapest good enough", "Best quality"]]
 
 
 def test_matching_by_part_after_slash_and_openrouter_exact(paid):
@@ -230,3 +234,9 @@ def test_elsewhere_skips_same_model_under_another_vendor(paid):
     cat = [orm("a/mine", 60, "0.000004", "0.000016"), orm("z/mine", 70, "0.00000001", "0.00000001")]
     assert paid(cat, ["mine"])["elsewhere"] is None  # z/mine is "mine" under another vendor: not elsewhere
     assert paid(cat + [orm("b/other", 70, "0.00000001", "0.00000001")], ["mine"])["elsewhere"]["model"] == "b/other"
+
+
+def test_cheapest_label_is_never_dearer_than_best_value(paid):
+    cat = [orm("a/sonnet", 60, "0.000003", "0.000015"), orm("a/haiku", 50, "0.0000002", "0.000001"), orm("a/old", 31, "0.000001", "0.000004"), orm("a/old2", 32, "0.000002", "0.000008")]
+    r = paid(cat, ["sonnet", "haiku", "old", "old2"])
+    assert [(p["model"], p["labels"]) for p in r["picks"]] == [("haiku", ["Best value", "Cheapest good enough"]), ("sonnet", ["Best quality"]), ("old", ["Also good"])]

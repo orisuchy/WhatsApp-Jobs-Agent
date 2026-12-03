@@ -1,0 +1,26 @@
+.env.example
+  s_2113a5a3105eba::t_8fb1e6c3f59911 109-110
+README.md
+  s_2113a5a3105eba::t_9193b25886ca2f 495-496
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0df71419ac4e1b621fae1f56fc96a62c2d5e542c",
+  "prompts": {},
+  "humans": {
+    "h_0890608decf2a3": {
+      "author": "Ori Suchy <orisuchy@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_2113a5a3105eba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5242236d-0b4b-4e22-90df-42858c77315f",
+        "model": "claude-haiku-5-5"
+      },
+      "human_author": "Ori Suchy <orisuchy@gmail.com>"
+    }
+  }
+}

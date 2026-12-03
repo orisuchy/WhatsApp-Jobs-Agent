@@ -1,0 +1,20 @@
+desktop/main.js
+  s_b951963d86bf51::t_e711655dd3efd4 71-80
+  s_b951963d86bf51::t_4964158d27c583 82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8837a8dcc05b55e0a1e4001b03cf042103082f36",
+  "prompts": {},
+  "sessions": {
+    "s_b951963d86bf51": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e4cefdb-3b25-4c84-adc3-853d7a9a6191",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Ori Suchy <orisuchy@gmail.com>"
+    }
+  }
+}
